@@ -1,29 +1,29 @@
-## Hackathon plan
+# Sarvam hackathon: winning plan
 
-**1. Make the live demo bulletproof**
+Checked 26 December 2026 against the [event page](https://www.sarvam.ai/year-end-hackathon) and [FAQ](https://www.sarvam.ai/year-end-hackathon/faq). The FAQ says the deadline is **12:00 AM IST, 30 December** (the midnight after 29 December). Confirm final submission instructions on Discord; the leaderboard update is not the final submission. Registration is closed.
 
-- Pre-record a "golden take" of the opening scene so the first 10 seconds never depend on venue Wi-Fi; keep a fallback video too.
-- The demo now needs no key modal because `.env` is loaded — good. Keep a spare key/account in case of rate limits.
+## Strategy
 
-**2. Add the one killer interaction: "Retake this line"**
-Right now any edit clears the whole mix. If editing or changing a mood re-records **only that line** while the other takes stay pinned, you can demo: play scene → flip a line to Angry → retake just that line → play again in seconds. That is the single most persuasive proof of Bulbul v4 Pro's direction controls and the cheapest to run live.
+Pitch: **A director's desk for creating expressive, multi-character Indian audio drama, powered by Bulbul v4 Pro.** Show an actual scene, then change a performance and let judges hear the result. The app already supports language selection, per-line direction, stitched WAV export and agent-assisted script editing. Verify each demo claim on the deployed build.
 
-**3. Show the difference, don't describe it**
-Add an A/B toggle: "Flat read" vs "Directed". Hearing the same line once plain and once as `<angry>… [SIGH]</angry>` makes the API value undeniable.
+Target **Beta Testers** if the team's emailed access and track rules permit it; otherwise choose Open Initiative. Confirm eligibility on Discord. Each submission selects one of nine tracks. Judges' full review accounts for 90% of the final score; leaderboard 10%. No detailed judging rubric is published in the cited pages, so priorities below are our judgment, not official weights.
 
-**4. Put the audience in the scene**
-Leave 2–3 minutes of the demo for a judge's own line: open Blank stage, type something about the room, cast a voice, add `[LAUGH]`, perform it live.
+## Priorities
 
-**5. Show Indic range**
-The UI currently records `en-IN` only. Two or three ready scenes in Hindi/Bengali/Tamil — or a one-click language switch in the mood panel — would make this feel like a Sarvam-native product, not a generic TTS app.
+1. **Submission and reliability (26 Dec).** Confirm registration, track access and final requirements; make the repo public if appropriate. Send an initial leaderboard update with the registered email and real repo URL. Run tests and build, verify a real performance and WAV download. Prepare a recorded fallback and short playable sample for the demo, with permission to distribute its contents.
+2. **One memorable interaction (26–27 Dec).** Implement single-line retake that preserves valid unchanged takes and reassembles the mix. Make stale audio impossible after edits, and test changes to voice, text, language and global settings. Demo before and after a mood change. If time remains, add a flat-versus-directed comparison.
+3. **Indic proof (27 Dec).** Add and verify a short, natural native-script scene in at least one Indian language, with multiple characters. Show language selection and actual audio. Check text with a fluent speaker if available.
+4. **Access and evidence (28 Dec).** Publish a working live link if hosting and API access permit; protect any server key and control abuse and cost. Otherwise document the limitation and provide local setup plus video. Record a concise demo: problem, scene, direction change, export, and agent script editing if reliable. Update README with accurate setup, access requirements, screenshots, and limitations. Measure actual time and credits for one scene if possible.
+5. **Polish and submit (29 Dec).** Test the public link and fresh setup, review mobile and failures, freeze scope, prepare backup video, and submit through official Discord instructions well before midnight IST. Verify confirmation. Update the leaderboard with final repo, live link and demo.
 
-**6. Make scenes shareable**
-Encode the script in a URL (no backend needed) plus a QR code on the final slide. Judges and the audience can reopen the exact scene after the pitch. Download WAV already exists.
+## Leaderboard checklist
 
-**7. Sharpen the story**
-Pitch it as: *"Podcasts, radio ads and audio dramas are recorded line by line because performance is per line. Bulbul v4 Pro lets one API perform each line on its own. Bulbul Backstage is the studio around it."* Then give three concrete users and one number: time or cost from script to finished scene.
+- Public repo, meaningful commits on each remaining build day, and progress updates with the registered email. The site checks actual code for products used.
+- Document supported Indian languages, a live link, demo video and README; verify what the form accepts. Do not claim unimplemented features.
+- Up to five approved posts per day at four points each; post real progress, tag @SarvamAI and @SarvamForDevs, include #SarvamYearEndHackathon, and submit each URL via the event form. Reviews take about three hours and pause midnight–8 AM IST.
+- Submit one detailed, reproducible product feedback report for the stated 10 points. Add another Sarvam product only if it improves the core experience and can be integrated and tested in time.
+- Check the live points page for current categories and values; avoid inventing a maximum or unverified point amounts.
 
-**8. Add lightweight proof of scale**
-A small stats strip after a take: takes succeeded, total seconds, characters used, wall-clock time, warnings. Cheap to add, makes the project feel production-minded.
+## Scope guardrails
 
-**Priority if time is short:** golden cached opening · single-line retake · flat vs directed toggle · one Hindi scene · URL-shared scene. Those five turn a polished demo into a winner.
+Keep WAV export and the working Pro integration stable. Defer sharing links, stems and SRT until the core demo and submission are secure. Pro access, hosting, credits and the user's registration are not verified by this plan. Before changing Sarvam calls, follow `AGENTS.md` and the current official documentation.
