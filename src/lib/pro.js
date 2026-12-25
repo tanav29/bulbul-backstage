@@ -9,8 +9,10 @@ export const MAX_LINE_CHARS = 500;
 export const MAX_SOUNDS_PER_LINE = 2;
 export const paceRange = { min: 0.5, max: 2 };
 export const pitchRange = { min: -0.5, max: 0.5 };
-const emotions = new Set(["happy", "sad", "angry", "fear", "confused", "lust", "whisper", "shout"]);
-const soundPattern = /\[(LAUGH|CRY|SIGH|COUGH)\]/g;
+export const emotionIds = /** @type {const} */ (["happy", "sad", "angry", "fear", "confused", "lust", "whisper", "shout"]);
+export const soundIds = /** @type {const} */ (["LAUGH", "CRY", "SIGH", "COUGH"]);
+const emotions = new Set(emotionIds);
+const soundPattern = new RegExp(`\\[(${soundIds.join("|")})\\]`, "g");
 
 /** @param {string} text */
 export function soundCount(text) {

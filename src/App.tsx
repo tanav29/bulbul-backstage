@@ -15,7 +15,7 @@ import type {
 } from "react";
 import {
   Angry, AudioLines, BookOpen, Check as CheckIcon, ChevronDown, Clock3,
-  CloudCheck, CloudOff, CloudUpload, Download, Frown, Heart, KeyRound,
+  Cable, CloudCheck, CloudOff, CloudUpload, Download, Frown, Heart, KeyRound,
   Laugh, List, Megaphone, Menu, MessageCircle, Mic, Pause, Pencil, Play,
   Plus, RotateCcw, SlidersHorizontal, Smile, Trash2, Users,
   TriangleAlert as WarningIcon, Wind, Droplets, CircleHelp, Annoyed, X,
@@ -25,6 +25,7 @@ import { CastPanel } from "./components/CastPanel";
 import { SidePanel } from "./components/SidePanel";
 import { Avatar } from "./components/Avatar";
 import { Modal } from "./components/Modal";
+import { AgentAccess } from "./components/AgentAccess";
 import { Waveform } from "./components/Waveform";
 import {
   estimateRuntime,
@@ -221,6 +222,7 @@ export default function App({ scene, onUpdate, library, status }: StudioProps) {
   const [serverKey, setServerKey] = useState(false);
   const [keyModalOpen, setKeyModalOpen] = useState(false);
   const [methodModalOpen, setMethodModalOpen] = useState(false);
+  const [agentAccessOpen, setAgentAccessOpen] = useState(false);
   const [pendingPerform, setPendingPerform] = useState(false);
   const [toasts, setToasts] = useState<ToastMessage[]>([]);
 
@@ -918,6 +920,10 @@ export default function App({ scene, onUpdate, library, status }: StudioProps) {
           <SaveIcon /><span>{status}</span>
         </div>
         <div className="top-actions">
+          <button type="button" className="top-btn" onClick={() => setAgentAccessOpen(true)} aria-label="Agent access">
+            <Cable />
+            <span>Agent access</span>
+          </button>
           <button
             type="button"
             className="top-btn"
@@ -1174,6 +1180,8 @@ export default function App({ scene, onUpdate, library, status }: StudioProps) {
           </div>
         ))}
       </div>
+
+      <AgentAccess open={agentAccessOpen} onClose={() => setAgentAccessOpen(false)} />
 
       <Modal
         open={keyModalOpen}

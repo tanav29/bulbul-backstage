@@ -66,6 +66,22 @@ npm run build   # type-check + production build into dist/
 npm start       # serve API + the built app on http://127.0.0.1:8787
 ```
 
+## Manage scripts from Codex or Claude Code
+
+Start Backstage and open **Agent access** in the toolbar. Choose **Enable access**, then run the command for your agent in a terminal on the same computer. The dialog shows the actual URL if you use a custom port.
+
+```powershell
+# Codex
+codex mcp add bulbul-backstage --url http://127.0.0.1:8787/mcp
+
+# Claude Code, from the project where you use the agent
+claude mcp add --transport http bulbul-backstage http://127.0.0.1:8787/mcp
+```
+
+Start a new agent session and ask, for example, “Use Bulbul Backstage to write a six-line Hindi mystery. Cast a conductor and a passenger, direct each line, and save it as a new script.” The browser library picks up saved agent changes automatically. Open the script to edit or perform it.
+
+The agent can list and read scripts, look up Pro voice IDs, and create or update titles, language, cast, dialogue, expressions, and sound cues. Script editing requires no Sarvam API key. Choose **Disable access** to disconnect agents. Access starts disabled whenever the Backstage server restarts.
+
 ## Direct a scene
 
 1. **Set the language** in Scene settings. On mobile, open the sliders on a line. Choose the main language of the text. All 11 languages are available, including Odia (`od-IN`) and Malayalam (`ml-IN`).
