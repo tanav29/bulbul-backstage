@@ -13,7 +13,6 @@ import type {
   KeyboardEvent as ReactKeyboardEvent,
   ReactNode,
 } from "react";
-import { Avatar } from "./components/Avatar";
 import {
   BirdMark,
   BookIcon,
@@ -44,7 +43,6 @@ import {
   EMOTIONS,
   SOUNDS,
   SCENES,
-  initialScripts,
 } from "./data/playbill";
 import type {
   Actor,
@@ -173,15 +171,16 @@ async function requestLine(request: PerformRequest): Promise<RequestResult> {
   };
 }
 
-export default function App() {
-  const [scripts, setScripts] = useState<Record<string, Line[]>>(initialScripts);
-  const [sceneId, setSceneId] = useState(SCENES[0].id);
-  const scene: Scene = SCENES.find((item) => item.id === sceneId) ?? SCENES[0];
-  const lines = scripts[scene.id] ?? scene.lines;
+export default function App({ scene, onUpdate }: { scene: Scene; onUpdate: (scene: Scene) => void }) {
+  const scripts: Record<string, Line[]> = { [scene.id]: scene.lines };
+  const setScripts = (update: (previous: Record<string, Line[]>) => Record<string, Line[]>) => {
+    onUpdate({ ...scene, lines: update(scripts)[scene.id] ?? [] });
+  };
+  const lines = scene.lines;
   const cast = scene.cast;
   const castById = useMemo(() => new Map(cast.map((actor) => [actor.id, actor])), [cast]);
 
-  const [selectedId, setSelectedId] = useState<string | null>(SCENES[0].lines[0]?.id ?? null);
+  const [selectedId, setSelectedId] = useState<string | null>(scene.lines[0]?.id ?? null);
   const [pace, setPace] = useState(1);
   const [pitch, setPitch] = useState(0);
 
@@ -424,23 +423,13 @@ export default function App() {
 
   function resetScene() {
     if (busy) return;
-    const fresh = initialScripts()[scene.id] ?? scene.lines;
+    const fresh = structuredClone(SCENES.find(item => item.id === scene.id)?.lines ?? scene.lines);
     clearStage();
     setScripts((previous) => ({ ...previous, [scene.id]: fresh }));
     setSelectedId(fresh[0]?.id ?? null);
     setPace(1);
     setPitch(0);
     pushToast("info", "Scene reset to the house script.");
-  }
-
-  function switchScene(nextId: string) {
-    if (busy || nextId === sceneId) return;
-    clearStage();
-    setSceneId(nextId);
-    const nextLines = scripts[nextId] ?? SCENES.find((item) => item.id === nextId)?.lines ?? [];
-    setSelectedId(nextLines[0]?.id ?? null);
-    setPace(1);
-    setPitch(0);
   }
 
   function changeDial(field: "pace" | "pitch", rawValue: number) {
@@ -834,7 +823,7 @@ export default function App() {
     ? Math.min(1, progress.done / Math.max(1, total))
     : 1;
 
-  const exampleLine = selectedLine ?? lines[0] ?? scene.lines[0];
+  const exampleLine = selectedLine ?? lines[0] ?? { emotion: "happy" as const, text: "", sounds: [] };
   const exampleLabel = selectedLine ? `Line ${selectedIndex + 1}` : "A line";
   const examplePayload = buildPayload(
     exampleLine.emotion,
@@ -896,37 +885,21 @@ export default function App() {
         </div>
       </header>
 
-      <nav className="bill" aria-label="Tonight's bill">
-        <span className="bill-label">Tonight's bill</span>
-        <div className="bill-tabs">
-          {SCENES.map((item) => {
-            const active = item.id === sceneId;
-            return (
-              <button
-                key={item.id}
-                type="button"
-                className={`scene-tab ${active ? "is-active" : ""} ${item.id === "blank" ? "is-blank" : ""}`}
-                aria-current={active ? "page" : undefined}
-                onClick={() => switchScene(item.id)}
-                disabled={busy}
-                title={item.blurb}
-              >
-                {item.id === "blank" ? <PlusIcon /> : null}
-                <span>{item.tabTitle}</span>
-              </button>
-            );
-          })}
-        </div>
-      </nav>
-
       <main className="workspace">
-        <CastPanel
+        <div className="cast-column"><CastPanel
           cast={cast}
           selectedActorId={selectedActor?.id ?? null}
           playingActorId={playingActor?.id ?? null}
           onCast={castSelected}
+          onEdit={(id, patch) => {
+            if (patch.voice !== undefined) clearStage();
+            onUpdate({ ...scene, cast: cast.map(actor => actor.id === id ? { ...actor, ...patch } : actor) });
+          }}
           disabled={busy}
         />
+        <button type="button" className="add-cast-button" disabled={busy} onClick={() => {
+          onUpdate({ ...scene, cast: [...cast, { id: crypto.randomUUID(), name: "New character", role: "", voice: "aparna_en_companion", color: "#b3a1ff", avatar: 0 }] });
+        }}><PlusIcon /><span>Add character</span></button></div>
 
         <section className="stage-column" aria-label="Script">
           <article className="script-sheet" aria-label={`Script for ${scene.title}`}>
@@ -939,7 +912,7 @@ export default function App() {
               </p>
               <Stamp />
             </header>
-            <h1 className="scene-title">{scene.title}</h1>
+            <input className="scene-title scene-title-input" aria-label="Script title" value={scene.title} disabled={busy} onChange={(event) => onUpdate({ ...scene, title: event.target.value, tabTitle: event.target.value })} />
             <p className="scene-blurb">{scene.blurb}</p>
             <div className="sheet-meta">
               <div className="meta-facts">
@@ -1479,6 +1452,7 @@ interface CastPanelProps {
   selectedActorId: string | null;
   playingActorId: string | null;
   onCast: (actorId: string) => void;
+  onEdit: (actorId: string, patch: Partial<Actor>) => void;
   disabled: boolean;
 }
 
@@ -1487,13 +1461,14 @@ function CastPanel({
   selectedActorId,
   playingActorId,
   onCast,
+  onEdit,
   disabled,
 }: CastPanelProps) {
   return (
     <aside className="panel cast-panel" aria-label="The company">
       <header className="panel-head">
-        <h2>The Company</h2>
-        <p className="panel-lede">Tap a face to cast it in the selected line.</p>
+        <h2>Cast</h2>
+        <p className="panel-lede">Select a character for the current line.</p>
       </header>
 
       <div className="cast-list">
@@ -1501,42 +1476,22 @@ function CastPanel({
           const isCast = selectedActorId === actor.id;
           const isSpeaking = playingActorId === actor.id;
           return (
-            <button
-              key={actor.id}
-              type="button"
-              className={`cast-card ${isCast ? "is-cast" : ""} ${isSpeaking ? "is-speaking" : ""}`}
-              style={vars({ "--actor": actor.color })}
-              onClick={() => onCast(actor.id)}
-              disabled={disabled}
-              aria-pressed={isCast}
-              title={isCast ? `${actor.name} is in the selected line` : `Cast ${actor.name} in the selected line`}
-            >
-              <Avatar variant={actor.avatar} color={actor.color} speaking={isSpeaking} />
-              <span className="cast-copy">
-                <span className="cast-name-row">
-                  <span className="cast-name">{actor.name}</span>
-                  {isSpeaking ? (
-                    <span className="cast-onmic">
-                      <SpeakerBars />
-                      on mic
-                    </span>
-                  ) : null}
-                </span>
-                <span className="cast-role">{actor.role}</span>
-                <span className="cast-voice">
-                  <span className="voice-key">voice</span>
-                  {actor.voice}
-                </span>
-              </span>
-            </button>
+            <div className={`cast-entry ${isCast ? "is-cast" : ""}`} key={actor.id}>
+              <div className="cast-entry-head">
+                <input className="cast-name-input" aria-label={`Character name for ${actor.name}`} value={actor.name} disabled={disabled} onChange={event => onEdit(actor.id, { name: event.target.value })} />
+                {isSpeaking && <span className="cast-onmic"><SpeakerBars /> on mic</span>}
+              </div>
+              <label className="cast-field">Voice
+                <select value={actor.voice} disabled={disabled} aria-label={`Voice for ${actor.name}`} onChange={event => onEdit(actor.id, { voice: event.target.value })}>
+                  {!SCENES.some(scene => scene.cast.some(member => member.voice === actor.voice)) && <option value={actor.voice}>{actor.voice || "Select a voice"}</option>}
+                  {Array.from(new Set(SCENES.flatMap(scene => scene.cast.map(member => member.voice)))).map(voice => <option key={voice} value={voice}>{voice.split("_").map(word => word.charAt(0).toUpperCase() + word.slice(1)).join(" ? ")}</option>)}
+                </select>
+              </label>
+              <button type="button" className="cast-use" onClick={() => onCast(actor.id)} disabled={disabled || isCast} aria-pressed={isCast}>{isCast ? "Selected for line" : "Use for line"}</button>
+            </div>
           );
         })}
       </div>
-
-      <p className="panel-note">
-        Every cue goes to Bulbul v4 Pro on its own, kept under 500 characters so the feeling stays
-        sharp.
-      </p>
     </aside>
   );
 }

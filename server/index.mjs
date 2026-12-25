@@ -1,6 +1,7 @@
 import "dotenv/config";
 import express from "express";
 import { existsSync } from "node:fs";
+import { readFile, writeFile, rename, mkdir } from "node:fs/promises";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { SarvamAIClient } from "sarvamai";
@@ -27,7 +28,31 @@ const LANGUAGES = new Set([
 
 const app = express();
 app.disable("x-powered-by");
-app.use(express.json({ limit: "32kb" }));
+app.use(express.json({ limit: "5mb" }));
+
+const scriptsFile = path.join(rootDir, "data", "scripts.json");
+app.get("/api/scripts", async (_req, res) => {
+  try {
+    res.json(JSON.parse(await readFile(scriptsFile, "utf8")));
+  } catch (error) {
+    if (error.code === "ENOENT") return res.json(null);
+    console.error("Could not read scripts:", error);
+    return res.status(500).json({ message: "Could not load scripts." });
+  }
+});
+app.put("/api/scripts", async (req, res) => {
+  if (!Array.isArray(req.body)) return res.status(400).json({ message: "Expected a list of scripts." });
+  try {
+    await mkdir(path.dirname(scriptsFile), { recursive: true });
+    const temp = `${scriptsFile}.${Date.now()}-${Math.random().toString(36).slice(2)}.tmp`;
+    await writeFile(temp, JSON.stringify(req.body, null, 2), "utf8");
+    await rename(temp, scriptsFile);
+    return res.json({ ok: true });
+  } catch (error) {
+    console.error("Could not save scripts:", error);
+    return res.status(500).json({ message: "Could not save scripts." });
+  }
+});
 
 app.get("/api/config", (_req, res) => {
   res.json({
