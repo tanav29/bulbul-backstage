@@ -1,0 +1,29 @@
+{
+  "name": "bulbul-backstage",
+  "private": true,
+  "version": "1.0.0",
+  "type": "module",
+  "description": "A radio theatre in your browser, performed on demand by Sarvam's Bulbul v4 Pro.",
+  "scripts": {
+    "dev": "concurrently -k -n api,web -c yellow,cyan \"node --watch-path=server server/index.mjs\" \"vite --host 127.0.0.1\"",
+    "build": "tsc --noEmit && vite build",
+    "start": "node server/index.mjs",
+    "preview": "vite preview --host 127.0.0.1"
+  },
+  "dependencies": {
+    "dotenv": "^18.0.10",
+    "express": "^5.3.0",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1",
+    "sarvamai": "^1.1.27-alpha.1"
+  },
+  "devDependencies": {
+    "@types/node": "^26.6.12",
+    "@types/react": "^19.3.4",
+    "@types/react-dom": "^19.3.0",
+    "@vitejs/plugin-react": "^6.4.0",
+    "concurrently": "^10.1.0",
+    "typescript": "^7.1.2",
+    "vite": "^8.4.6"
+  }
+}

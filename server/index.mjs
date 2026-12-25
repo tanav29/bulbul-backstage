@@ -1,0 +1,201 @@
+import "dotenv/config";
+import express from "express";
+import { existsSync } from "node:fs";
+import path from "node:path";
+import { fileURLToPath } from "node:url";
+import { SarvamAIClient } from "sarvamai";
+
+const __dirname = path.dirname(fileURLToPath(import.meta.url));
+const rootDir = path.resolve(__dirname, "..");
+const distDir = path.join(rootDir, "dist");
+const PORT = Number(process.env.PORT) || 8787;
+const MODEL = "bulbul:v4-pro";
+const MAX_TEXT_LENGTH = 500;
+const LANGUAGES = new Set([
+  "hi-IN",
+  "en-IN",
+  "bn-IN",
+  "ta-IN",
+  "te-IN",
+  "gu-IN",
+  "kn-IN",
+  "ml-IN",
+  "mr-IN",
+  "pa-IN",
+  "od-IN",
+]);
+
+const app = express();
+app.disable("x-powered-by");
+app.use(express.json({ limit: "32kb" }));
+
+app.get("/api/config", (_req, res) => {
+  res.json({
+    hasServerKey: Boolean(process.env.SARVAM_API_KEY?.trim()),
+    model: MODEL,
+  });
+});
+
+app.post("/api/perform", async (req, res) => {
+  const headerKey = req.get("x-sarvam-key")?.trim();
+  const apiKey = headerKey || process.env.SARVAM_API_KEY?.trim();
+
+  if (!apiKey) {
+    return res.status(401).json({
+      error: "missing_key",
+      message: "Add a Sarvam API key to record this scene.",
+    });
+  }
+
+  const body = req.body ?? {};
+  const text = typeof body.text === "string" ? body.text.trim() : "";
+  const speaker = typeof body.speaker === "string" ? body.speaker.trim() : "";
+  const languageCode =
+    typeof body.language_code === "string" ? body.language_code : "en-IN";
+  const pace = clampNumber(Number(body.pace), 0.5, 2, 1);
+  const pitch = clampNumber(Number(body.pitch), -0.5, 0.5, 0);
+
+  if (!text) {
+    return res.status(400).json({
+      error: "invalid_text",
+      message: "A line needs some words before it can be performed.",
+    });
+  }
+  if (text.length > MAX_TEXT_LENGTH) {
+    return res.status(400).json({
+      error: "text_too_long",
+      message: `That line is ${text.length} characters. Bulbul v4 Pro takes up to ${MAX_TEXT_LENGTH}, tags included.`,
+    });
+  }
+  if (!speaker) {
+    return res.status(400).json({
+      error: "invalid_speaker",
+      message: "Pick a voice for this line.",
+    });
+  }
+  if (!LANGUAGES.has(languageCode)) {
+    return res.status(400).json({
+      error: "invalid_language",
+      message: "That language is not supported by Bulbul v4 Pro.",
+    });
+  }
+
+  const client = new SarvamAIClient({
+    apiSubscriptionKey: apiKey,
+    timeoutInSeconds: 90,
+    maxRetries: 1,
+  });
+
+  try {
+    const response = await client.textToSpeech.convert({
+      text,
+      language_code: languageCode,
+      model: MODEL,
+      speaker,
+      pace,
+      pitch,
+      speech_sample_rate: 22050,
+      output_audio_codec: "wav",
+    });
+
+    const audio = response.audios?.[0];
+    if (!audio) {
+      return res.status(502).json({
+        error: "empty_audio",
+        message: "Bulbul returned no audio for that line. Try performing it again.",
+        requestId: response.request_id ?? null,
+      });
+    }
+
+    return res.json({
+      audio,
+      mime: "audio/wav",
+      requestId: response.request_id ?? null,
+      warnings: response.warnings ?? [],
+    });
+  } catch (err) {
+    return handleSarvamError(err, res);
+  }
+});
+
+function handleSarvamError(err, res) {
+  const status = Number(err?.statusCode) || 502;
+  const requestId = err?.requestId ?? parseRequestId(err?.body) ?? null;
+  const upstream = upstreamMessage(err);
+
+  const notes = {
+    400: { error: "bad_request", message: upstream || "Bulbul v4 Pro rejected that request (400). Check the line and voice." },
+    401: { error: "bad_key", message: "That API key was not accepted (401). Check it, then try again." },
+    402: { error: "out_of_credits", message: "This Sarvam account is out of credits (402). Top up to keep performing." },
+    403: { error: "bad_key", message: "Sarvam rejected that API key (403). Check it, then try again." },
+    404: { error: "not_found", message: upstream || "Sarvam could not find that resource (404)." },
+    422: { error: "pro_not_enabled", message: "This account does not have Bulbul v4 Pro enabled (422). Ask your Sarvam contact to switch it on for your key." },
+    429: { error: "rate_limited", message: "Sarvam is rate-limiting this key (429). Give it a few seconds, then retry the missing lines." },
+    503: { error: "busy", message: "Bulbul v4 Pro is busy right now (503). Wait a moment and retry." },
+    504: { error: "timeout", message: "Bulbul v4 Pro took too long on that line (504). Retry it on its own." },
+  };
+
+  const note = notes[status] ?? {
+    error: status === 502 ? "unreachable" : "upstream_error",
+    message:
+      status >= 500
+        ? `Bulbul v4 Pro had a rough take (${status}). Retry that line in a moment.`
+        : upstream || `The request failed (${status}).`,
+  };
+
+  if (status >= 500 && status !== 503 && status !== 504) {
+    console.error(`[perform] request ${requestId ?? "unknown"} failed with ${status}`);
+  }
+
+  return res.status(status).json({ ...note, requestId });
+}
+
+function upstreamMessage(err) {
+  const body = err?.body;
+  if (body && typeof body === "object") {
+    if (typeof body.message === "string") return body.message.slice(0, 300);
+    if (typeof body.detail === "string") return body.detail.slice(0, 300);
+    if (typeof body.error === "object" && typeof body.error?.message === "string") {
+      return body.error.message.slice(0, 300);
+    }
+    if (typeof body.error === "string") return body.error.slice(0, 300);
+  }
+  if (typeof err?.message === "string" && !/timeout/i.test(err.message)) {
+    return err.message.slice(0, 300);
+  }
+  if (err?.name === "SarvamAITimeoutError" || /timeout/i.test(err?.message ?? "")) {
+    return "Bulbul v4 Pro took too long to answer (timeout after 90 seconds). Retry this line.";
+  }
+  return "";
+}
+
+function parseRequestId(body) {
+  if (body && typeof body === "object") {
+    if (typeof body.request_id === "string") return body.request_id;
+    if (typeof body.requestId === "string") return body.requestId;
+  }
+  return null;
+}
+
+function clampNumber(value, min, max, fallback) {
+  if (!Number.isFinite(value)) return fallback;
+  return Math.min(max, Math.max(min, value));
+}
+
+if (existsSync(path.join(distDir, "index.html"))) {
+  app.use(express.static(distDir));
+  app.use((req, res, next) => {
+    if (req.method === "GET" && !req.path.startsWith("/api/")) {
+      return res.sendFile(path.join(distDir, "index.html"));
+    }
+    return next();
+  });
+}
+
+app.use("/api", (_req, res) => {
+  res.status(404).json({ error: "not_found", message: "Unknown API route." });
+});
+
+app.listen(PORT, "127.0.0.1", () => {
+  console.log(`Bulbul Backstage API listening on http://127.0.0.1:${PORT}`);
+});
