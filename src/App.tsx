@@ -14,20 +14,16 @@ import type {
   ReactNode,
 } from "react";
 import {
-  BirdMark,
-  BookIcon,
-  CheckIcon,
-  DownloadIcon,
-  KeyIcon,
-  MicIcon,
-  PauseIcon,
-  PlayIcon,
-  PlusIcon,
-  ResetIcon,
-  SpeakerBars,
-  TrashIcon,
-  WarningIcon,
-} from "./components/Icons";
+  Angry, AudioLines, BookOpen, Check as CheckIcon, ChevronDown, Clock3,
+  CloudCheck, CloudOff, CloudUpload, Download, Frown, Heart, KeyRound,
+  Laugh, List, Megaphone, Menu, MessageCircle, Mic, Pause, Pencil, Play,
+  Plus, RotateCcw, SlidersHorizontal, Smile, Trash2, Users,
+  TriangleAlert as WarningIcon, Wind, Droplets, CircleHelp, Annoyed, X,
+} from "lucide-react";
+import { SpeakerBars } from "./components/Icons";
+import { CastPanel } from "./components/CastPanel";
+import { SidePanel } from "./components/SidePanel";
+import { Avatar } from "./components/Avatar";
 import { Modal } from "./components/Modal";
 import { Waveform } from "./components/Waveform";
 import {
@@ -55,7 +51,15 @@ import type {
 
 const KEY_STORAGE = "bulbul.backstage.key";
 const FATAL_STATUSES = new Set([400, 401, 402, 403, 422]);
-const INK = "#1D1528";
+const moods = {
+  happy: Smile, sad: Frown, angry: Angry, fear: Annoyed,
+  confused: CircleHelp, lust: Heart, whisper: MessageCircle, shout: Megaphone,
+};
+const soundIcons = { LAUGH: Laugh, CRY: Droplets, SIGH: Wind, COUGH: AudioLines };
+
+function soundLabel(id: SoundId) {
+  return id[0] + id.slice(1).toLowerCase();
+}
 const DOCS_URL =
   "https://docs.sarvam.ai/api/api-guides-tutorials/text-to-speech/bulbul-v4-pro";
 
@@ -171,7 +175,17 @@ async function requestLine(request: PerformRequest): Promise<RequestResult> {
   };
 }
 
-export default function App({ scene, onUpdate }: { scene: Scene; onUpdate: (scene: Scene) => void }) {
+interface StudioProps {
+  scene: Scene;
+  onUpdate: (scene: Scene) => void;
+  library: ReactNode;
+  status: string;
+}
+
+export default function App({ scene, onUpdate, library, status }: StudioProps) {
+  const [panel, setPanel] = useState<"left" | "right" | null>(null);
+  const [confirmReset, setConfirmReset] = useState(false);
+  const SaveIcon = status === "Saved" ? CloudCheck : status === "Saving…" ? CloudUpload : CloudOff;
   const scripts: Record<string, Line[]> = { [scene.id]: scene.lines };
   const setScripts = (update: (previous: Record<string, Line[]>) => Record<string, Line[]>) => {
     onUpdate({ ...scene, lines: update(scripts)[scene.id] ?? [] });
@@ -399,7 +413,7 @@ export default function App({ scene, onUpdate }: { scene: Scene; onUpdate: (scen
     window.setTimeout(() => {
       const textarea = document.getElementById(`cue-text-${newLine.id}`) as HTMLTextAreaElement | null;
       textarea?.focus();
-      textarea?.scrollIntoView({ behavior: "smooth", block: "center" });
+      textarea?.scrollIntoView({ behavior: "auto", block: "center" });
     }, 70);
   }
 
@@ -449,7 +463,7 @@ export default function App({ scene, onUpdate }: { scene: Scene; onUpdate: (scen
   }
 
   function handlePerform() {
-    if (busy) return;
+    if (busy || !total) return;
     if (!(serverKey || clientKeyRef.current)) {
       setPendingPerform(true);
       setKeyModalOpen(true);
@@ -665,7 +679,7 @@ export default function App({ scene, onUpdate }: { scene: Scene; onUpdate: (scen
       setCurrentTime(0);
       setIsPlaying(false);
       setStitching(false);
-      pushToast("success", `All ${totalLines} takes are in. Hit play to hear the scene.`);
+      pushToast("success", "Scene ready to play.");
 
       const flagged = workingLines
         .map((line, index) => ({ index: index + 1, warnings: results[line.id].warnings ?? [] }))
@@ -712,7 +726,9 @@ export default function App({ scene, onUpdate }: { scene: Scene; onUpdate: (scen
         element.currentTime = 0;
       }
       await element.play();
-    } catch {
+    } catch (error) {
+      // Pausing before play() resolves cancels the pending playback.
+      if (error instanceof DOMException && error.name === "AbortError") return;
       pushToast("error", "Your browser blocked playback. Press play once more.");
     }
   }
@@ -793,7 +809,7 @@ export default function App({ scene, onUpdate }: { scene: Scene; onUpdate: (scen
 
   function handleShortcut(event: ReactKeyboardEvent<HTMLDivElement>) {
     if ((event.metaKey || event.ctrlKey) && event.key === "Enter") {
-      if (keyModalOpen || methodModalOpen) return;
+      if (event.target instanceof Element && event.target.closest("dialog")) return;
       event.preventDefault();
       handlePerform();
     }
@@ -854,12 +870,13 @@ export default function App({ scene, onUpdate }: { scene: Scene; onUpdate: (scen
       />
 
       <header className="topbar">
+        <button className="icon-btn library-toggle" aria-label="Scripts and cast" onClick={() => setPanel("left")}><Menu /></button>
         <div className="brand">
-          <BirdMark className="brand-mark" />
-          <div className="brand-copy">
-            <span className="brand-name">Bulbul Backstage</span>
-            <span className="brand-tagline">A radio theatre, performed on demand</span>
-          </div>
+          <img src="/favicon.svg" alt="" width="34" height="34" />
+          Bulbul Backstage
+        </div>
+        <div className={`save-status ${SaveIcon === CloudOff ? "is-error" : ""}`} role="status" title={status}>
+          <SaveIcon /><span>{status}</span>
         </div>
         <div className="top-actions">
           <button
@@ -868,7 +885,7 @@ export default function App({ scene, onUpdate }: { scene: Scene; onUpdate: (scen
             onClick={() => setMethodModalOpen(true)}
             aria-label="How it works"
           >
-            <BookIcon />
+            <BookOpen />
             <span>How it works</span>
           </button>
           <button
@@ -878,7 +895,7 @@ export default function App({ scene, onUpdate }: { scene: Scene; onUpdate: (scen
             title={keyTitle}
             aria-label={hasKey ? "API key settings. Key ready." : "Add API key"}
           >
-            <KeyIcon />
+            <KeyRound />
             <span className="key-dot" aria-hidden="true" />
             <span className="key-label">{hasKey ? "Key ready" : "Add API key"}</span>
           </button>
@@ -886,45 +903,60 @@ export default function App({ scene, onUpdate }: { scene: Scene; onUpdate: (scen
       </header>
 
       <main className="workspace">
-        <div className="cast-column"><CastPanel
-          cast={cast}
-          selectedActorId={selectedActor?.id ?? null}
-          playingActorId={playingActor?.id ?? null}
-          onCast={castSelected}
-          onEdit={(id, patch) => {
-            if (patch.voice !== undefined) clearStage();
-            onUpdate({ ...scene, cast: cast.map(actor => actor.id === id ? { ...actor, ...patch } : actor) });
-          }}
-          disabled={busy}
-        />
-        <button type="button" className="add-cast-button" disabled={busy} onClick={() => {
-          onUpdate({ ...scene, cast: [...cast, { id: crypto.randomUUID(), name: "New character", role: "", voice: "aparna_en_companion", color: "#b3a1ff", avatar: 0 }] });
-        }}><PlusIcon /><span>Add character</span></button></div>
+        <SidePanel side="left" open={panel === "left"} onClose={() => setPanel(null)}>
+          {library}
+          <CastPanel
+            cast={cast}
+            selectedActorId={selectedActor?.id}
+            playingActorId={playingActor?.id}
+            onCast={id => { castSelected(id); setPanel(null); }}
+            onSave={actor => {
+              const previous = castById.get(actor.id);
+              if (previous && previous.voice !== actor.voice) clearStage();
+              onUpdate({ ...scene, cast: previous
+                ? cast.map(member => member.id === actor.id ? actor : member)
+                : [...cast, actor] });
+            }}
+            disabled={busy}
+          />
+        </SidePanel>
 
         <section className="stage-column" aria-label="Script">
           <article className="script-sheet" aria-label={`Script for ${scene.title}`}>
-            <span className="tape tape-a" aria-hidden="true" />
-            <span className="tape tape-b" aria-hidden="true" />
             <header className="sheet-head">
-              <p className="presents">
-                <span className="presents-main">Bulbul Backstage presents</span>
-                <span className="presents-sub">{scene.subtitle}</span>
-              </p>
-              <Stamp />
-            </header>
-            <input className="scene-title scene-title-input" aria-label="Script title" value={scene.title} disabled={busy} onChange={(event) => onUpdate({ ...scene, title: event.target.value, tabTitle: event.target.value })} />
-            <p className="scene-blurb">{scene.blurb}</p>
-            <div className="sheet-meta">
-              <div className="meta-facts">
-                <span>{total} cues</span>
-                <span>{cast.length} voices</span>
-                <span>about {estimate}s on stage</span>
+              <div className="scene-info">
+                <label className="scene-title" data-title={scene.title || "Untitled script"}>
+                  <input
+                    aria-label="Script title"
+                    placeholder="Untitled script"
+                    value={scene.title}
+                    disabled={busy}
+                    onChange={event => onUpdate({ ...scene, title: event.target.value, tabTitle: event.target.value })}
+                  />
+                  <Pencil />
+                </label>
+                <div className="meta-facts">
+                  <span><List />{total} {total === 1 ? "line" : "lines"}</span>
+                  <span><Users />{cast.length} {cast.length === 1 ? "voice" : "voices"}</span>
+                  <span><Clock3 />~{formatTime(total ? estimate : 0)}</span>
+                </div>
               </div>
-              <button type="button" className="reset-btn" onClick={resetScene} disabled={busy}>
-                <ResetIcon />
-                <span>Reset scene</span>
-              </button>
-            </div>
+              <div className="sheet-actions">
+                {SCENES.some(item => item.id === scene.id) && (
+                  <button className="icon-btn reset-btn" title="Reset scene" aria-label="Reset scene" onClick={() => setConfirmReset(true)} disabled={busy}>
+                    <RotateCcw />
+                  </button>
+                )}
+                <button className="add-line-btn" onClick={addLine} disabled={busy}>
+                  <Plus /> Add line
+                </button>
+              </div>
+            </header>
+            {!total && <div className="empty">
+              <AudioLines />
+              <h2>Start your script</h2>
+              <p>Add a line, then choose who speaks it and how it sounds.</p>
+            </div>}
 
             <div className="script-lines">
               {lines.map((line, index) => {
@@ -939,6 +971,7 @@ export default function App({ scene, onUpdate }: { scene: Scene; onUpdate: (scen
                     selected={line.id === selectedId}
                     speaking={line.id === playingLineId}
                     disabled={busy}
+                    onDirect={() => setPanel("right")}
                     clip={clips[line.id]}
                     onSelect={selectLine}
                     onChangeText={handleText}
@@ -953,30 +986,39 @@ export default function App({ scene, onUpdate }: { scene: Scene; onUpdate: (scen
 
             <div className="sheet-foot">
               <button type="button" className="add-line-btn" onClick={addLine} disabled={busy}>
-                <PlusIcon />
-                <span>Add a line</span>
+                <Plus />
+                <span>{total ? "Add line" : "Add first line"}</span>
               </button>
-              <p className="sheet-note">Every line is one request to Bulbul v4 Pro, tags included.</p>
             </div>
           </article>
         </section>
 
-        <MoodPanel
-          selectedLine={selectedLine}
-          selectedIndex={selectedIndex}
-          selectedActorName={selectedActor?.name ?? null}
-          pace={pace}
-          pitch={pitch}
-          disabled={busy}
-          onSetEmotion={directSelected}
-          onToggleSound={(soundId) => {
-            if (selectedLine) toggleSound(selectedLine.id, soundId);
-          }}
-          onPace={(value) => changeDial("pace", value)}
-          onPitch={(value) => changeDial("pitch", value)}
-          onResetDials={resetDials}
-        />
+        <SidePanel side="right" open={panel === "right"} onClose={() => setPanel(null)}>
+          <MoodPanel
+            selectedLine={selectedLine}
+            selectedIndex={selectedIndex}
+            selectedActorName={selectedActor?.name ?? null}
+            pace={pace}
+            pitch={pitch}
+            disabled={busy}
+            onSetEmotion={directSelected}
+            onToggleSound={(soundId) => {
+              if (selectedLine) toggleSound(selectedLine.id, soundId);
+            }}
+            onPace={(value) => changeDial("pace", value)}
+            onPitch={(value) => changeDial("pitch", value)}
+            onResetDials={resetDials}
+          />
+        </SidePanel>
       </main>
+
+      <Modal open={confirmReset} onClose={() => setConfirmReset(false)} title="Reset scene?">
+        <p className="modal-lede">This replaces your dialogue with the original script and resets pace and pitch. Character edits will stay.</p>
+        <div className="modal-actions">
+          <button className="secondary-btn" onClick={() => setConfirmReset(false)}>Cancel</button>
+          <button className="primary-btn" onClick={() => { resetScene(); setConfirmReset(false); }}>Reset scene</button>
+        </div>
+      </Modal>
 
       <div className="dock-wrap">
         <section className="dock" aria-label="Stage desk">
@@ -984,10 +1026,10 @@ export default function App({ scene, onUpdate }: { scene: Scene; onUpdate: (scen
             type="button"
             className="perform-btn"
             onClick={handlePerform}
-            disabled={busy}
+            disabled={busy || !total}
             title="Record this scene with Bulbul v4 Pro (Ctrl or Command + Enter)"
           >
-            {busy ? <span className="spinner" aria-hidden="true" /> : <MicIcon />}
+            {busy ? <span className="spinner" aria-hidden="true" /> : <Mic />}
             <span>{performLabel}</span>
           </button>
 
@@ -999,12 +1041,12 @@ export default function App({ scene, onUpdate }: { scene: Scene; onUpdate: (scen
             aria-label={isPlaying ? "Pause scene" : "Play scene"}
             title={mix ? (isPlaying ? "Pause" : "Play") : "Record the scene first"}
           >
-            {isPlaying ? <PauseIcon /> : <PlayIcon />}
+            {isPlaying ? <Pause fill="currentColor" /> : <Play fill="currentColor" />}
           </button>
 
           <div className="dock-center">
             <div className="dock-status-row">
-              <div className="dock-status">
+              <div className="dock-status" role="status">
                 {isPlaying ? (
                   <span className="onair-pill">
                     <i aria-hidden="true" />
@@ -1047,9 +1089,7 @@ export default function App({ scene, onUpdate }: { scene: Scene; onUpdate: (scen
                     {errorCount} {errorCount === 1 ? "line" : "lines"} missed. Retry to finish the scene.
                   </span>
                 ) : (
-                  <span className="status-text">
-                    {total} cues ready. Bulbul v4 Pro performs each one.
-                  </span>
+                  null
                 )}
               </div>
               <span className="dock-time" aria-label="Playback time">
@@ -1074,8 +1114,8 @@ export default function App({ scene, onUpdate }: { scene: Scene; onUpdate: (scen
             title={mix ? "Download the stitched scene as a WAV" : "Record the scene first"}
             aria-label="Download WAV"
           >
-            <DownloadIcon />
-            <span>Download WAV</span>
+            <Download />
+            <span>Download</span>
           </button>
         </section>
       </div>
@@ -1092,8 +1132,7 @@ export default function App({ scene, onUpdate }: { scene: Scene; onUpdate: (scen
       <Modal
         open={keyModalOpen}
         onClose={closeKeyModal}
-        kicker="Backstage pass"
-        title="Plug in your Sarvam key"
+        title="Sarvam API key"
       >
         <KeyForm
           open={keyModalOpen}
@@ -1107,8 +1146,7 @@ export default function App({ scene, onUpdate }: { scene: Scene; onUpdate: (scen
       <Modal
         open={methodModalOpen}
         onClose={() => setMethodModalOpen(false)}
-        kicker="Backstage notes"
-        title="How a line gets on stage"
+        title="How it works"
       >
         <div className="method-body">
           <p className="modal-lede">
@@ -1174,6 +1212,7 @@ interface CueRowProps {
   disabled: boolean;
   clip: Clip | undefined;
   onSelect: (lineId: string) => void;
+  onDirect: () => void;
   onChangeText: (lineId: string, text: string) => void;
   onChangeActor: (lineId: string, actorId: string) => void;
   onChangeEmotion: (lineId: string, emotion: EmotionId) => void;
@@ -1191,6 +1230,7 @@ function CueRow({
   disabled,
   clip,
   onSelect,
+  onDirect,
   onChangeText,
   onChangeActor,
   onChangeEmotion,
@@ -1203,7 +1243,7 @@ function CueRow({
   const count = payload.length;
   const overLimit = count > MAX_LINE_CHARS;
   const nearLimit = !overLimit && count > MAX_LINE_CHARS - 40;
-  const atSoundLimit = line.sounds.length >= MAX_SOUNDS_PER_LINE;
+  const MoodIcon = moods[emotion.id];
 
   const resize = useCallback(() => {
     const element = textareaRef.current;
@@ -1218,14 +1258,21 @@ function CueRow({
 
   useEffect(() => {
     let alive = true;
-    const onResize = () => resize();
-    window.addEventListener("resize", onResize);
+    const element = textareaRef.current;
+    if (!element) return;
+    let width = element.clientWidth;
+    const observer = new ResizeObserver(() => {
+      if (width === element.clientWidth) return;
+      width = element.clientWidth;
+      resize();
+    });
+    observer.observe(element);
     void document.fonts?.ready.then(() => {
       if (alive) resize();
     });
     return () => {
       alive = false;
-      window.removeEventListener("resize", onResize);
+      observer.disconnect();
     };
   }, [resize]);
 
@@ -1242,7 +1289,7 @@ function CueRow({
     <div
       id={`cue-${line.id}`}
       className={classes}
-      style={vars({ "--actor": actor.color, "--actor-wash": `${actor.color}33` })}
+      onFocus={() => onSelect(line.id)}
       onClick={() => onSelect(line.id)}
       aria-current={speaking ? "true" : undefined}
     >
@@ -1255,8 +1302,8 @@ function CueRow({
           value={line.actorId}
           onChange={(value) => onChangeActor(line.id, value)}
           disabled={disabled}
-          bg={actor.color}
-          fg={INK}
+          label={actor.name || "Unnamed"}
+          icon={<Avatar variant={actor.avatar} color={actor.color} size="sm" />}
           ariaLabel={`Voice for line ${index + 1}`}
         >
           {cast.map((member) => (
@@ -1270,8 +1317,9 @@ function CueRow({
           value={line.emotion}
           onChange={(value) => onChangeEmotion(line.id, value as EmotionId)}
           disabled={disabled}
-          bg={emotion.color}
-          fg={emotion.ink}
+          label={emotion.label}
+          icon={<MoodIcon />}
+          mood={emotion.id}
           ariaLabel={`Emotion for line ${index + 1}`}
         >
           {EMOTIONS.map((item) => (
@@ -1294,11 +1342,14 @@ function CueRow({
             aria-label={`Remove sound cue ${soundId} from line ${index + 1}`}
             title={`Remove [${soundId}] cue`}
           >
-            [{soundId}]
+            <AudioLines />{soundLabel(soundId)}<X />
           </button>
         ))}
 
         <span className="cue-spacer" />
+        <button className="icon-btn direction-toggle" aria-label={`Direct line ${index + 1}`} onClick={onDirect}>
+          <SlidersHorizontal />
+        </button>
 
         {clip?.status === "queued" || clip?.status === "recording" ? (
           <span className="cue-state is-working">
@@ -1335,7 +1386,7 @@ function CueRow({
           aria-label={`Remove line ${index + 1}`}
           title="Remove line"
         >
-          <TrashIcon />
+          <Trash2 />
         </button>
       </div>
 
@@ -1347,7 +1398,6 @@ function CueRow({
         rows={1}
         placeholder="Write what this voice says..."
         onChange={(event) => onChangeText(line.id, event.target.value)}
-        onFocus={() => onSelect(line.id)}
         disabled={disabled}
         spellCheck={false}
         autoCorrect="off"
@@ -1355,36 +1405,6 @@ function CueRow({
         aria-label={`Line ${index + 1}, spoken by ${actor.name}`}
       />
 
-      {selected ? (
-        <div className="cue-tools">
-          <span className="tools-label">Sound cues</span>
-          <div className="cue-sound-options">
-            {SOUNDS.map((sound) => {
-              const isOn = line.sounds.includes(sound.id);
-              const blocked = !isOn && atSoundLimit;
-              return (
-                <button
-                  key={sound.id}
-                  type="button"
-                  className={`cue-sound-option ${isOn ? "is-on" : ""}`}
-                  aria-pressed={isOn}
-                  disabled={disabled || blocked}
-                  title={sound.cue}
-                  onClick={(event) => {
-                    event.stopPropagation();
-                    onToggleSound(line.id, sound.id as SoundId);
-                  }}
-                >
-                  {isOn ? "−" : "+"} [{sound.id}]
-                </button>
-              );
-            })}
-          </div>
-          <span className="tools-hint">
-            {atSoundLimit ? "Two is the limit." : "Plays at the end of the line."}
-          </span>
-        </div>
-      ) : null}
 
       {clip?.status === "error" && clip.error ? (
         <p className="cue-message is-error">
@@ -1411,88 +1431,26 @@ interface PillSelectProps {
   value: string;
   onChange: (value: string) => void;
   disabled: boolean;
-  bg: string;
-  fg: string;
+  label: string;
+  icon: ReactNode;
+  mood?: EmotionId;
   ariaLabel: string;
   children: ReactNode;
 }
 
-function PillSelect({ value, onChange, disabled, bg, fg, ariaLabel, children }: PillSelectProps) {
+function PillSelect({ value, onChange, disabled, label, icon, mood, ariaLabel, children }: PillSelectProps) {
   return (
-    <span className="pill-select" style={vars({ "--pill-bg": bg, "--pill-fg": fg })}>
+    <span className="pill-select" data-mood={mood}>
+      {icon}<span>{label}</span><ChevronDown />
       <select
         value={value}
-        onChange={(event) => onChange(event.target.value)}
-        onClick={(event) => event.stopPropagation()}
+        onChange={event => onChange(event.target.value)}
         disabled={disabled}
         aria-label={ariaLabel}
       >
         {children}
       </select>
-      <svg viewBox="0 0 12 12" aria-hidden="true">
-        <path
-          d="m2.6 4.4 3.4 3.4 3.4-3.4"
-          fill="none"
-          stroke="currentColor"
-          strokeWidth="2"
-          strokeLinecap="round"
-          strokeLinejoin="round"
-        />
-      </svg>
     </span>
-  );
-}
-
-/* ------------------------------------------------------------------ */
-/* Cast panel                                                          */
-/* ------------------------------------------------------------------ */
-
-interface CastPanelProps {
-  cast: Actor[];
-  selectedActorId: string | null;
-  playingActorId: string | null;
-  onCast: (actorId: string) => void;
-  onEdit: (actorId: string, patch: Partial<Actor>) => void;
-  disabled: boolean;
-}
-
-function CastPanel({
-  cast,
-  selectedActorId,
-  playingActorId,
-  onCast,
-  onEdit,
-  disabled,
-}: CastPanelProps) {
-  return (
-    <aside className="panel cast-panel" aria-label="The company">
-      <header className="panel-head">
-        <h2>Cast</h2>
-        <p className="panel-lede">Select a character for the current line.</p>
-      </header>
-
-      <div className="cast-list">
-        {cast.map((actor) => {
-          const isCast = selectedActorId === actor.id;
-          const isSpeaking = playingActorId === actor.id;
-          return (
-            <div className={`cast-entry ${isCast ? "is-cast" : ""}`} key={actor.id}>
-              <div className="cast-entry-head">
-                <input className="cast-name-input" aria-label={`Character name for ${actor.name}`} value={actor.name} disabled={disabled} onChange={event => onEdit(actor.id, { name: event.target.value })} />
-                {isSpeaking && <span className="cast-onmic"><SpeakerBars /> on mic</span>}
-              </div>
-              <label className="cast-field">Voice
-                <select value={actor.voice} disabled={disabled} aria-label={`Voice for ${actor.name}`} onChange={event => onEdit(actor.id, { voice: event.target.value })}>
-                  {!SCENES.some(scene => scene.cast.some(member => member.voice === actor.voice)) && <option value={actor.voice}>{actor.voice || "Select a voice"}</option>}
-                  {Array.from(new Set(SCENES.flatMap(scene => scene.cast.map(member => member.voice)))).map(voice => <option key={voice} value={voice}>{voice.split("_").map(word => word.charAt(0).toUpperCase() + word.slice(1)).join(" ? ")}</option>)}
-                </select>
-              </label>
-              <button type="button" className="cast-use" onClick={() => onCast(actor.id)} disabled={disabled || isCast} aria-pressed={isCast}>{isCast ? "Selected for line" : "Use for line"}</button>
-            </div>
-          );
-        })}
-      </div>
-    </aside>
   );
 }
 
@@ -1527,78 +1485,59 @@ function MoodPanel({
   onPitch,
   onResetDials,
 }: MoodPanelProps) {
-  const currentEmotion = selectedLine ? EMOTION_BY_ID[selectedLine.emotion] : null;
+
   const soundsUsed = selectedLine?.sounds.length ?? 0;
   const soundLimitReached = soundsUsed >= MAX_SOUNDS_PER_LINE;
   const noLine = !selectedLine;
 
   return (
-    <aside className="panel mood-panel" aria-label="Mood lighting">
+    <section className="mood-panel" aria-label="Direction">
       <header className="panel-head">
-        <h2>Mood lighting</h2>
-        <p className="panel-lede">
-          {selectedLine ? (
-            <>
-              Directing <strong>line {selectedIndex + 1}</strong>
-              {selectedActorName ? `, spoken by ${selectedActorName}` : ""}.
-            </>
-          ) : (
-            "Pick a line on the page to direct it."
-          )}
-        </p>
+        <h2>Line direction</h2>
+        <span className="directed-actor">{selectedActorName}</span>
+        <span className="line-badge" title={selectedActorName ?? undefined}>
+          {noLine ? "No line" : `Line ${String(selectedIndex + 1).padStart(2, "0")}`}
+        </span>
       </header>
 
       <div className="mood-director">
+        <h3>Emotion</h3>
         <div className="mood-grid">
           {EMOTIONS.map((emotion) => {
-          const isOn = selectedLine?.emotion === emotion.id;
-          return (
-            <button
-              key={emotion.id}
-              type="button"
-              className={`mood-btn ${isOn ? "is-on" : ""}`}
-              style={vars({ "--tag": emotion.color, "--tag-ink": emotion.ink })}
-              aria-pressed={isOn}
-              disabled={noLine || disabled}
-              onClick={() => onSetEmotion(emotion.id)}
-              title={`${emotion.label}: ${emotion.cue}`}
-            >
-              <span className="mood-dot" aria-hidden="true" />
-              <span>{emotion.label}</span>
-            </button>
-          );
-        })}
+            const isOn = selectedLine?.emotion === emotion.id;
+            const Icon = moods[emotion.id];
+            return (
+              <button
+                key={emotion.id}
+                type="button"
+                className={`mood-btn ${isOn ? "is-on" : ""}`}
+                data-mood={emotion.id}
+                aria-pressed={isOn}
+                disabled={noLine || disabled}
+                onClick={() => onSetEmotion(emotion.id)}
+                title={`${emotion.cue}. ${emotion.hint}`}
+              >
+                <Icon />
+                <span>{emotion.label}</span>
+              </button>
+            );
+          })}
+        </div>
+
       </div>
 
-      <div className={`mood-cue ${currentEmotion ? "" : "is-empty"}`}>
-        {currentEmotion ? (
-          <>
-            <span className="mood-cue-head">
-              <span className="mood-cue-chip" style={{ background: currentEmotion.color, color: currentEmotion.ink }}>
-                {currentEmotion.label}
-              </span>
-              <span className="mood-cue-category">{currentEmotion.cue}</span>
-            </span>
-            <p>{currentEmotion.hint}</p>
-          </>
-        ) : (
-          <p>Select a cue on the script page, then choose how it should feel.</p>
-        )}
-      </div>
-      </div>
-
-      <div className="panel-rule" />
 
       <div className="sounds-block">
         <div className="mini-head">
           <h3>Sound cues</h3>
-          <span>{soundsUsed}/{MAX_SOUNDS_PER_LINE} on line {noLine ? "–" : selectedIndex + 1}</span>
+          <span>{soundsUsed}/{MAX_SOUNDS_PER_LINE}</span>
         </div>
-        <p className="mini-lede">Up to two per line. They play where the line ends.</p>
+
         <div className="sound-grid">
           {SOUNDS.map((sound) => {
             const isOn = Boolean(selectedLine?.sounds.includes(sound.id as SoundId));
             const blocked = !isOn && soundLimitReached;
+            const Icon = soundIcons[sound.id];
             return (
               <button
                 key={sound.id}
@@ -1607,9 +1546,9 @@ function MoodPanel({
                 aria-pressed={isOn}
                 disabled={noLine || disabled || blocked}
                 onClick={() => onToggleSound(sound.id as SoundId)}
-                title={sound.cue}
+                title={`${sound.cue}. Plays at the end of the line.`}
               >
-                [{sound.id}]
+                <Icon /> {soundLabel(sound.id)}
               </button>
             );
           })}
@@ -1619,7 +1558,19 @@ function MoodPanel({
       <div className="panel-rule" />
 
       <div className="dials">
-        <h3>Stage dials</h3>
+        <header className="panel-head">
+          <h2>Scene settings</h2>
+          <button
+            type="button"
+            className="icon-btn"
+            title="Reset pace and pitch"
+            aria-label="Reset pace and pitch"
+            onClick={onResetDials}
+            disabled={disabled || (pace === 1 && pitch === 0)}
+          >
+            <RotateCcw />
+          </button>
+        </header>
         <label className="dial">
           <span className="dial-head">
             <span>Pace</span>
@@ -1660,19 +1611,8 @@ function MoodPanel({
             <span>Brighter</span>
           </span>
         </label>
-        <div className="dials-foot">
-          <button
-            type="button"
-            className="text-button"
-            onClick={onResetDials}
-            disabled={disabled || (pace === 1 && pitch === 0)}
-          >
-            Reset dials
-          </button>
-          <span>Small moves sound best.</span>
-        </div>
       </div>
-    </aside>
+    </section>
   );
 }
 
@@ -1800,53 +1740,7 @@ function KeyForm({ open, pendingPerform, hasServerKey, clientKey, onSave }: KeyF
         <a href={DOCS_URL} target="_blank" rel="noreferrer">
           Read the Bulbul v4 Pro docs
         </a>
-        <a href="https://docs.sarvam.ai/api/developer-tools/build-with-ai.md" target="_blank" rel="noreferrer">
-          API setup notes for agents
-        </a>
       </div>
     </form>
-  );
-}
-
-/* ------------------------------------------------------------------ */
-/* Little printed bits                                                 */
-/* ------------------------------------------------------------------ */
-
-function Stamp() {
-  const pathId = useId().replace(/:/g, "");
-  return (
-    <svg className="stamp" viewBox="0 0 120 120" aria-hidden="true">
-      <defs>
-        <path
-          id={pathId}
-          d="M60 60 m -43 0 a 43 43 0 1 1 86 0 a 43 43 0 1 1 -86 0"
-        />
-      </defs>
-      <circle cx="60" cy="60" r="56" fill="none" stroke="currentColor" strokeWidth="2.4" />
-      <circle
-        cx="60"
-        cy="60"
-        r="34"
-        fill="none"
-        stroke="currentColor"
-        strokeWidth="1.1"
-        strokeDasharray="1.5 3.5"
-      />
-      <text
-        fill="currentColor"
-        fontSize="11.5"
-        fontWeight="700"
-        letterSpacing="1.5"
-        fontFamily="'Bricolage Grotesque', 'Segoe UI', sans-serif"
-      >
-        <textPath href={`#${pathId}`} startOffset="0">
-          BULBUL v4 PRO • TONIGHT ONLY •
-        </textPath>
-      </text>
-      <path
-        d="M60 43.5 64.6 53.8 75.6 55.1 67.4 62.8 69.7 73.8 60 68.3 50.3 73.8 52.6 62.8 44.4 55.1 55.4 53.8Z"
-        fill="currentColor"
-      />
-    </svg>
   );
 }

@@ -1,11 +1,11 @@
 import { useEffect, useId, useRef } from "react";
 import type { ReactNode } from "react";
-import { XIcon } from "./Icons";
+import { X as XIcon } from "lucide-react";
 
 interface ModalProps {
   open: boolean;
   onClose: () => void;
-  kicker: string;
+  kicker?: string;
   title: string;
   children: ReactNode;
 }
@@ -53,7 +53,7 @@ export function Modal({ open, onClose, kicker, title, children }: ModalProps) {
         <button type="button" className="modal-close" onClick={onClose} aria-label="Close dialog">
           <XIcon />
         </button>
-        <p className="modal-kicker">{kicker}</p>
+        {kicker && <p className="modal-kicker">{kicker}</p>}
         <h2 id={titleId} className="modal-title">
           {title}
         </h2>

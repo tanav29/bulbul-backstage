@@ -24,7 +24,7 @@ function clamp01(value: number): number {
 
 function healthBarColor(index: number, count: number, progress: number, active: boolean): string {
   if (active) return "#FF625E";
-  return index / count < progress ? "#536FA8" : "rgba(83,111,168,0.30)";
+  return index / count < progress ? "#6946EA" : "rgba(105,70,234,0.30)";
 }
 
 export function Waveform({ peaks, progress, state, recordRatio = 0, onSeek }: WaveformProps) {
@@ -93,10 +93,10 @@ export function Waveform({ peaks, progress, state, recordRatio = 0, onSeek }: Wa
         const leading = done && position > record - 0.075;
         heightRatio = value * (done ? 0.9 : 0.58);
         if (leading) heightRatio = Math.min(1, heightRatio + 0.18 * Math.abs(Math.sin(phase * 2.3)) + 0.08);
-        color = leading ? "#FF625E" : done ? "#536FA8" : "rgba(83,111,168,0.22)";
+        color = leading ? "#FF625E" : done ? "#6946EA" : "rgba(105,70,234,0.22)";
       } else if (currentState === "idle") {
-        heightRatio = value * 0.62;
-        color = "rgba(83,111,168,0.25)";
+        heightRatio = value * 0.92;
+        color = "#CECBDC";
       } else {
         heightRatio = value * (currentState === "ready" ? 0.88 : 0.96);
         const isPlayed = position <= progress;
@@ -106,7 +106,7 @@ export function Waveform({ peaks, progress, state, recordRatio = 0, onSeek }: Wa
           Math.abs(position - progress) < 1 / count &&
           currentState !== "ready";
         color = healthBarColor(i, count, progress, isHead);
-        if (!isPlayed && currentState !== "ready") color = "rgba(83,111,168,0.30)";
+        if (!isPlayed && currentState !== "ready") color = "rgba(105,70,234,0.30)";
       }
 
       const barHeight = Math.max(3, Math.round(maxBar * heightRatio));
@@ -143,7 +143,7 @@ export function Waveform({ peaks, progress, state, recordRatio = 0, onSeek }: Wa
   }, [draw]);
 
   useEffect(() => {
-    if (state !== "recording") {
+    if (state !== "recording" || window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
       const frame = requestAnimationFrame(draw);
       return () => cancelAnimationFrame(frame);
     }

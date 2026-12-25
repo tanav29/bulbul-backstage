@@ -6,6 +6,8 @@ You write or pick a scene, cast the voices, light each line with a mood, sprinkl
 
 ---
 
+- [Bul Bul v4 Pro Docs](https://sarvam-preview-01a2a6dd-b898-7320-b77f-85dbd2eaa570.docs.buildwithfern.com/api/api-guides-tutorials/text-to-speech/bulbul-v4-pro?referrer=luma#install-the-sdk)
+
 ## What is it for?
 
 Bulbul Backstage is a creative studio built around the idea that **voice is a performance, not a paragraph**. Instead of pasting a wall of text into a single TTS call, it gives you the things a radio director actually uses:
