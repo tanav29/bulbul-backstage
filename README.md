@@ -6,7 +6,7 @@ You write or pick a scene, cast the voices, light each line with a mood, sprinkl
 
 ---
 
-- [Bul Bul v4 Pro Docs](https://sarvam-preview-01a2a6dd-b898-7320-b77f-85dbd2eaa570.docs.buildwithfern.com/api/api-guides-tutorials/text-to-speech/bulbul-v4-pro?referrer=luma#install-the-sdk)
+See the [Bulbul v4 Pro guide](https://sarvam-preview-01a2a6dd-b898-7320-b77f-85dbd2eaa570.docs.buildwithfern.com/api/api-guides-tutorials/text-to-speech/bulbul-v4-pro) and [REST reference](https://sarvam-preview-01a2a6dd-b898-7320-b77f-85dbd2eaa570.docs.buildwithfern.com/api-reference/text-to-speech/convert).
 
 ## What is it for?
 
@@ -34,7 +34,7 @@ The four bundled scenes are a demo of that range: a late-night chai stall comedy
 2. **It is immediately understandable and fun.** Everyone has listened to a radio play. The metaphor (playbill, cast, mood lighting, stage desk, ON AIR) explains the product in one glance.
 3. **The demo is the product.** You can build a brand-new scene live in front of judges and hear the difference between a flat read and a directed performance in under a minute.
 4. **It shows real engineering, not just an API call.** Per-line request orchestration with a two-worker pool, fatal-error abort, retry-only-missing-takes, client-side WAV decoding + stitching + encoding, waveform peaks, click/keyboard seeking and a responsive three-breakpoint stage.
-5. **It respects the API's rules.** One emotion and at most two sounds per request, under the 500-character limit including tags (live counter on every cue), 90-second timeout, official `sarvamai` SDK, key never hardcoded.
+5. **It respects the API's rules.** One emotion and at most two sounds per request, within the 500-character limit including tags (live counter on every cue), 90-second timeout, official `sarvamai` SDK, key never hardcoded.
 
 ## Run it
 
@@ -61,14 +61,26 @@ The dev script watches `server/` for code changes. If you add or change `.env`, 
 Other scripts:
 
 ```powershell
+npm test        # Pro catalog, validation, splitting and mocked SDK requests
 npm run build   # type-check + production build into dist/
 npm start       # serve API + the built app on http://127.0.0.1:8787
 ```
 
+## Direct a scene
+
+1. **Set the language** in Scene settings. On mobile, open the sliders on a line. Choose the main language of the text. All 11 languages are available, including Odia (`od-IN`) and Malayalam (`ml-IN`).
+2. **Choose a voice** with the pencil next to a character under Cast. Search by name, style, language or ID. The use-case filter covers 24 categories, including whispers, suspense, conversation and narration. A voice’s language label describes the persona. You can use it with any scene language.
+3. **Write for speech.** Use the native script for Indian names and places, even in English dialogue. Spell out dates that could be ambiguous. A comma gives a brief pause, three dots suggest hesitation and a line break gives a longer pause.
+4. **Direct one emotion per line.** Keep important sentences separate, especially for whispers. The sound buttons append cues. Type a cue such as `Wait... [SIGH] I forgot.` to place it mid-line. Typed and appended sounds share a limit of two. Avoid HTML, Markdown and stage directions that could be read aloud.
+5. **Check the length.** A take can contain 500 characters including the emotion and sounds. **Split line** divides longer dialogue at sentence boundaries, preserves the character and mood, and keeps appended sounds on the final part. If a single sentence is too long, shorten it or add a sentence break. Each new line is a separate take.
+6. **Listen before publishing.** Review the result for missed words or sounds. Disclose AI-generated speech if listeners could mistake it for a real person.
+
+The [voice recommendations](https://sarvam-preview-01a2a6dd-b898-7320-b77f-85dbd2eaa570.docs.buildwithfern.com/api/api-guides-tutorials/text-to-speech/bulbul-v4-pro#voices-by-use-case) cover 119 distinct voices. The full picker contains 222 Pro-compatible IDs. The [sample library](https://sarvam-preview-01a2a6dd-b898-7320-b77f-85dbd2eaa570.docs.buildwithfern.com/api/api-guides-tutorials/text-to-speech/voices#bulbul-v4-flash-voices) uses Flash recordings, so delivery may differ. The editor and proxy exclude the 39 Flash-only additions from December 2026. Older saved scripts retain their voice IDs and prompt for a replacement if needed.
+
 ## How Bulbul v4 Pro is used
 
 - Model: `bulbul:v4-pro`
-- Endpoint: the local Express proxy calls `client.textToSpeech.convert(...)` through the official `sarvamai` SDK (`timeoutInSeconds: 90`, `maxRetries: 1`).
+- Endpoint: the local Express proxy calls `client.textToSpeech.convert(...)` through the official `sarvamai` SDK (`timeoutInSeconds: 90`, `maxRetries: 1`). The SDK is pinned to `1.1.27-alpha.1` as specified in the Pro guide.
 - Each line becomes one request:
 
   ```text
@@ -77,18 +89,18 @@ npm start       # serve API + the built app on http://127.0.0.1:8787
 
   For example: `<happy>You're listening to Backstage Radio! [LAUGH]</happy>`
 
-- Parameters: explicit `speaker`, `language_code: "en-IN"`, `pace`, `pitch`, `speech_sample_rate: 22050`, `output_audio_codec: "wav"`.
-- Requests run two at a time. Fatal responses (400/401/402/403/422) stop the run and explain why; a failed line is retried on its own with **Retry missed**.
-- Any edit, cast/mood/dial change or scene switch clears the old mix so stale takes are never played.
-- Bulbul's `warnings`, if any, are shown on the cue that produced them.
+- Parameters: explicit `speaker`, the scene’s `language_code`, `pace` (0.5–2.0), `pitch` (−0.5–0.5), `speech_sample_rate: 22050`, `output_audio_codec: "wav"`.
+- Requests run two at a time. Validation, access, credit and rate-limit errors stop the queue. If Sarvam supplies a `Retry-After` delay on a busy response, the editor pauses retries. **Retry missed** keeps successful takes.
+- Changing dialogue, voice, mood, cues, language, pace, pitch or script clears the old mix so stale takes are never played.
+- Warnings and available request IDs appear on the affected line. Include the request ID when asking Sarvam support for help.
 
 ## The 60-second demo
 
-1. Open on **The 2 A.M. Chai Stall**, press play on a pre-recorded take, or hit **Perform scene** and let it record. Point out the **On air** pill and the cue being highlighted as it plays.
-2. Select line 2, switch the mood from **Confused** to **Angry**, add `[SIGH]`, press **New take**.
+1. Open on **The 2 A.M. Chai Stall**, hit **Perform scene** and let it record. Point out the **On air** pill and the cue being highlighted as it plays.
+2. Select line 2, switch the mood from **Happy** to **Angry**, add `[SIGH]`, press **Perform scene**.
 3. Play the new take and ask the room to hear the difference.
-4. Switch to **Blank stage**, type a line about someone in the room, cast a voice, add a sound cue, press **Perform scene**.
-5. Hit **Download WAV** and show that a real, stitched radio scene just left the browser.
+4. Create a script using **+** next to Scripts, type a line about someone in the room, cast a voice, add a sound cue, press **Perform scene**.
+5. Hit **Download** and show that a real, stitched radio scene just left the browser.
 
 ## Architecture
 
@@ -96,8 +108,10 @@ npm start       # serve API + the built app on http://127.0.0.1:8787
 | --- | --- |
 | `server/index.mjs` | Express proxy: holds the server-side key, validates input, calls Bulbul v4 Pro through `sarvamai`, maps upstream errors, serves `dist/` in production. |
 | `src/App.tsx` | App state, recording orchestration (worker pool, abort, retry/new-take), playback, modals, cue rows and panels. |
-| `src/data/playbill.ts` | Scene scripts, cast, emotions, sounds and voices. |
-| `src/lib/audio.ts` | Payload builder, character counting, WAV decoding/stitching/encoding, peak extraction, time formatting. |
+| `src/data/playbill.ts` | Bundled scripts, characters, emotions and sounds. |
+| `src/data/voices.js` | Shared Pro voice IDs and use-case recommendations. |
+| `src/lib/pro.js` | Shared limits, languages, payload building, validation and sentence splitting. |
+| `src/lib/audio.ts` | WAV decoding, stitching and encoding, peak extraction and time formatting. |
 | `src/components/Waveform.tsx` | Canvas waveform: idle, live recording sweep, real peaks, progress, click and keyboard seeking. |
 | `src/components/Avatar.tsx` | Four illustrated cast portraits. |
 | `src/components/Modal.tsx` | Accessible native `<dialog>` wrapper. |
@@ -107,7 +121,7 @@ npm start       # serve API + the built app on http://127.0.0.1:8787
 
 - Verified live with a real Sarvam key: a three-line Blank stage scene was recorded through the app, stitched into a 15-second playable WAV, played with **On air** highlighting and seeking, and downloaded.
 - Verified without a key: key prompts, pending perform, error handling with a rejected key, editing/invalidation, mood/cast/sound controls, limits (500 characters, two sounds), scene presets, responsive layouts and reduced-motion styles.
-- Known limits: scenes and edits live in browser memory only (no accounts or database yet); English (India) is the only language wired into the UI; `bulbul:v4-pro` needs a key with access; there is no server-side audio storage, so every new take calls the API again.
+- Known limits: scripts, language and cast are saved to the local server’s `data/scripts.json`. Pace, pitch and audio are session-only. Pro needs an enabled key. Each new take calls the API again.
 
 ## What would make it win
 

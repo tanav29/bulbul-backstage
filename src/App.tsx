@@ -27,13 +27,15 @@ import { Avatar } from "./components/Avatar";
 import { Modal } from "./components/Modal";
 import { Waveform } from "./components/Waveform";
 import {
-  buildPayload,
   estimateRuntime,
   formatTime,
-  MAX_LINE_CHARS,
-  MAX_SOUNDS_PER_LINE,
   stitchAudio,
 } from "./lib/audio";
+import { proVoices } from "./data/voices.js";
+import {
+  buildPayload, characterCount, languages, MAX_LINE_CHARS, MAX_SOUNDS_PER_LINE,
+  paceRange, payloadProblem, pitchRange, soundCount, splitDialogue,
+} from "./lib/pro.js";
 import type { Mix } from "./lib/audio";
 import {
   EMOTIONS,
@@ -61,7 +63,7 @@ function soundLabel(id: SoundId) {
   return id[0] + id.slice(1).toLowerCase();
 }
 const DOCS_URL =
-  "https://docs.sarvam.ai/api/api-guides-tutorials/text-to-speech/bulbul-v4-pro";
+  "https://sarvam-preview-01a2a6dd-b898-7320-b77f-85dbd2eaa570.docs.buildwithfern.com/api/api-guides-tutorials/text-to-speech/bulbul-v4-pro";
 
 const EMOTION_BY_ID = Object.fromEntries(EMOTIONS.map((emotion) => [emotion.id, emotion])) as Record<
   EmotionId,
@@ -80,7 +82,7 @@ interface Clip {
 
 type RequestResult =
   | { ok: true; audio: string; requestId: string | null; warnings: string[] }
-  | { ok: false; status: number; message: string; requestId?: string | null };
+  | { ok: false; status: number; message: string; retryAt?: number; requestId?: string | null };
 
 type ToastKind = "success" | "error" | "info";
 
@@ -145,7 +147,10 @@ async function requestLine(request: PerformRequest): Promise<RequestResult> {
   }
 
   if (!response.ok) {
+    const retry = response.headers.get("Retry-After");
+    const retryAt = !retry ? 0 : /^\d+$/.test(retry) ? Date.now() + Number(retry) * 1000 : Date.parse(retry);
     return {
+      retryAt: Number.isFinite(retryAt) && retryAt > Date.now() ? retryAt : undefined,
       ok: false,
       status: response.status,
       message:
@@ -197,6 +202,12 @@ export default function App({ scene, onUpdate, library, status }: StudioProps) {
   const [selectedId, setSelectedId] = useState<string | null>(scene.lines[0]?.id ?? null);
   const [pace, setPace] = useState(1);
   const [pitch, setPitch] = useState(0);
+  const [retryAt, setRetryAt] = useState(0);
+  useEffect(() => {
+    if (!retryAt) return;
+    const timer = window.setTimeout(() => setRetryAt(0), Math.max(0, retryAt - Date.now()));
+    return () => window.clearTimeout(timer);
+  }, [retryAt]);
 
   const [clips, setClips] = useState<Record<string, Clip>>({});
   const [recording, setRecording] = useState(false);
@@ -280,6 +291,8 @@ export default function App({ scene, onUpdate, library, status }: StudioProps) {
 
   useEffect(
     () => () => {
+      // Switching scripts must stop the previous script's workers from queuing takes.
+      runIdRef.current += 1;
       const current = mixRef.current;
       if (current) URL.revokeObjectURL(current.url);
     },
@@ -370,7 +383,7 @@ export default function App({ scene, onUpdate, library, status }: StudioProps) {
     const target = lines.find((line) => line.id === lineId);
     if (!target) return;
     const hasSound = target.sounds.includes(soundId);
-    if (!hasSound && target.sounds.length >= MAX_SOUNDS_PER_LINE) {
+    if (!hasSound && target.sounds.length + soundCount(target.text) >= MAX_SOUNDS_PER_LINE) {
       pushToast("info", `Two sound cues is the limit for one line. Remove one before adding [${soundId}].`);
       return;
     }
@@ -415,6 +428,23 @@ export default function App({ scene, onUpdate, library, status }: StudioProps) {
       textarea?.focus();
       textarea?.scrollIntoView({ behavior: "auto", block: "center" });
     }, 70);
+  }
+
+  function splitLine(index: number) {
+    if (busy) return;
+    const line = lines[index];
+    const parts = splitDialogue(line, scene.languageCode);
+    if (!parts) {
+      pushToast("info", "Shorten the longest sentence or add a sentence break before splitting.");
+      return;
+    }
+    const takes = parts.map((text, i) => ({
+      ...line, text, id: i ? crypto.randomUUID() : line.id,
+      sounds: i === parts.length - 1 ? line.sounds : [],
+    }));
+    clearStage();
+    onUpdate({ ...scene, lines: [...lines.slice(0, index), ...takes, ...lines.slice(index + 1)] });
+    setSelectedId(line.id);
   }
 
   function removeLine(lineId: string) {
@@ -463,40 +493,43 @@ export default function App({ scene, onUpdate, library, status }: StudioProps) {
   }
 
   function handlePerform() {
-    if (busy || !total) return;
-    if (!(serverKey || clientKeyRef.current)) {
-      setPendingPerform(true);
-      setKeyModalOpen(true);
-      return;
-    }
+    if (busy || !total || retryAt) return;
     void startPerform();
   }
 
   async function startPerform(overrideKey?: string) {
-    if (busy) return;
+    if (busy || retryAt) return;
+    if (!Object.hasOwn(languages, scene.languageCode)) {
+      pushToast("error", "Choose a language in Scene settings.");
+      return;
+    }
 
     // Validate before spending a single request.
     for (let index = 0; index < lines.length; index += 1) {
       const line = lines[index];
       const payload = buildPayload(line.emotion, line.text, line.sounds);
-      let problem: string | null = null;
-      if (!line.text.trim()) {
-        problem = "is blank. Give it something to say.";
-      } else if (payload.length > MAX_LINE_CHARS) {
-        problem = `is ${payload.length} characters with its tags. The limit is ${MAX_LINE_CHARS}.`;
-      }
+      const actor = castById.get(line.actorId);
+      const problem = !actor ? "Select a character for this line."
+        : !proVoices.has(actor.voice) ? `Choose a Pro voice for ${actor.name} in Cast.`
+        : payloadProblem(payload);
       if (problem) {
         setSelectedId(line.id);
         window.setTimeout(() => {
           document.getElementById(`cue-${line.id}`)?.scrollIntoView({
-            behavior: "smooth",
+            behavior: "auto",
             block: "center",
           });
           document.getElementById(`cue-text-${line.id}`)?.focus();
         }, 40);
-        pushToast("error", `Line ${index + 1} ${problem}`);
+        pushToast("error", `Line ${index + 1}. ${problem}`);
         return;
       }
+    }
+
+    if (!(overrideKey || serverKey || clientKeyRef.current)) {
+      setPendingPerform(true);
+      setKeyModalOpen(true);
+      return;
     }
 
     const workingLines = lines;
@@ -611,7 +644,11 @@ export default function App({ scene, onUpdate, library, status }: StudioProps) {
           };
           results[line.id] = clip;
           setClips((previous) => ({ ...previous, [line.id]: clip }));
-          if (FATAL_STATUSES.has(result.status)) {
+          if (result.retryAt && result.retryAt > Date.now()) {
+            const until = result.retryAt;
+            setRetryAt(previous => Math.max(previous, until));
+          }
+          if (FATAL_STATUSES.has(result.status) || result.status === 429 || result.retryAt) {
             fatalRef.current = { status: result.status, message: result.message };
           }
         }
@@ -819,7 +856,9 @@ export default function App({ scene, onUpdate, library, status }: StudioProps) {
     ? stitching
       ? "Stitching takes…"
       : "Recording…"
-    : allRecorded
+    : retryAt
+      ? `Retry after ${new Date(retryAt).toLocaleTimeString()}`
+      : allRecorded
       ? "New take"
       : errorCount > 0
         ? `Retry missed (${errorCount})`
@@ -906,6 +945,7 @@ export default function App({ scene, onUpdate, library, status }: StudioProps) {
         <SidePanel side="left" open={panel === "left"} onClose={() => setPanel(null)}>
           {library}
           <CastPanel
+            languageCode={scene.languageCode}
             cast={cast}
             selectedActorId={selectedActor?.id}
             playingActorId={playingActor?.id}
@@ -979,6 +1019,7 @@ export default function App({ scene, onUpdate, library, status }: StudioProps) {
                     onChangeEmotion={handleEmotionChange}
                     onToggleSound={toggleSound}
                     onRemove={removeLine}
+                    onSplit={splitLine}
                   />
                 );
               })}
@@ -995,6 +1036,11 @@ export default function App({ scene, onUpdate, library, status }: StudioProps) {
 
         <SidePanel side="right" open={panel === "right"} onClose={() => setPanel(null)}>
           <MoodPanel
+            languageCode={scene.languageCode}
+            onLanguage={languageCode => {
+              clearStage();
+              onUpdate({ ...scene, languageCode });
+            }}
             selectedLine={selectedLine}
             selectedIndex={selectedIndex}
             selectedActorName={selectedActor?.name ?? null}
@@ -1026,7 +1072,7 @@ export default function App({ scene, onUpdate, library, status }: StudioProps) {
             type="button"
             className="perform-btn"
             onClick={handlePerform}
-            disabled={busy || !total}
+            disabled={busy || !total || !!retryAt}
             title="Record this scene with Bulbul v4 Pro (Ctrl or Command + Enter)"
           >
             {busy ? <span className="spinner" aria-hidden="true" /> : <Mic />}
@@ -1150,24 +1196,14 @@ export default function App({ scene, onUpdate, library, status }: StudioProps) {
       >
         <div className="method-body">
           <p className="modal-lede">
-            Bulbul Backstage is a tiny radio theatre built on Sarvam&apos;s Bulbul v4 Pro. Here is
-            what happens when you press Perform.
+            Each line becomes a separate Bulbul v4 Pro recording. The studio joins them into a WAV with a short pause between lines.
           </p>
           <ol className="method-steps">
-            <li>
-              <strong>Every cue gets its own take.</strong> Each line is sent on its own to{" "}
-              <code>bulbul:v4-pro</code>, wrapped in one emotion tag and up to two sound cues. One
-              feeling per request keeps the performance sharp.
-            </li>
-            <li>
-              <strong>Two at a time, ninety seconds each.</strong> Pro is built for finished takes,
-              not instant replies, so we run two requests at once and never cut a line off early.
-              Every request stays under Bulbul&apos;s 500-character limit, tags included.
-            </li>
-            <li>
-              <strong>The takes get stitched.</strong> Finished WAV clips are joined with a
-              0.2-second breath between lines, then played or downloaded as one scene.
-            </li>
+            <li><strong>Cast a voice.</strong> Edit a character to search by language or use case. For whispers, try a soft voice and a single short sentence.</li>
+            <li><strong>Set the scene language.</strong> Use native scripts for Indian names and places, even in English dialogue. Spell out ambiguous dates and numbers.</li>
+            <li><strong>Direct each line.</strong> Pick one emotion. Sound buttons add cues at the end. Type [LAUGH], [SIGH], [CRY] or [COUGH] at a pause for precise timing. Use up to two sounds in total.</li>
+            <li><strong>Keep it short.</strong> Emotion can fade after the first sentence. Split long dialogue at a sentence break to fit 500 characters including tags.</li>
+            <li><strong>Review before sharing.</strong> Listen for missed words or cues and disclose AI-generated speech if listeners might mistake it for a real recording.</li>
           </ol>
           <div className="payload-example">
             <span className="payload-label">{exampleLabel} sends exactly this</span>
@@ -1218,6 +1254,7 @@ interface CueRowProps {
   onChangeEmotion: (lineId: string, emotion: EmotionId) => void;
   onToggleSound: (lineId: string, soundId: SoundId) => void;
   onRemove: (lineId: string) => void;
+  onSplit: (index: number) => void;
 }
 
 function CueRow({
@@ -1236,11 +1273,13 @@ function CueRow({
   onChangeEmotion,
   onToggleSound,
   onRemove,
+  onSplit,
 }: CueRowProps) {
   const textareaRef = useRef<HTMLTextAreaElement>(null);
   const emotion = EMOTION_BY_ID[line.emotion] ?? EMOTIONS[0];
   const payload = buildPayload(line.emotion, line.text, line.sounds);
-  const count = payload.length;
+  const count = characterCount(payload);
+  const problem = line.text.trim() ? payloadProblem(payload) : null;
   const overLimit = count > MAX_LINE_CHARS;
   const nearLimit = !overLimit && count > MAX_LINE_CHARS - 40;
   const MoodIcon = moods[emotion.id];
@@ -1405,18 +1444,24 @@ function CueRow({
         aria-label={`Line ${index + 1}, spoken by ${actor.name}`}
       />
 
-
+      {problem && (
+        <div className="cue-message is-error">
+          <WarningIcon />
+          <span>{problem}</span>
+          {overLimit && <button type="button" className="split-btn" disabled={disabled} onClick={() => onSplit(index)}>Split line</button>}
+        </div>
+      )}
       {clip?.status === "error" && clip.error ? (
         <p className="cue-message is-error">
           <WarningIcon />
-          <span>{clip.error}</span>
+          <span>{clip.error} {clip.requestId && <small>Request ID {clip.requestId}</small>}</span>
         </p>
       ) : null}
 
       {clip?.status === "done" && clip.warnings && clip.warnings.length > 0 ? (
         <p className="cue-message is-note">
           <WarningIcon />
-          <span>Bulbul&apos;s note: {clip.warnings.join(" ")}</span>
+          <span>{clip.warnings.join(" ")} {clip.requestId && <small>Request ID {clip.requestId}</small>}</span>
         </p>
       ) : null}
     </div>
@@ -1459,6 +1504,8 @@ function PillSelect({ value, onChange, disabled, label, icon, mood, ariaLabel, c
 /* ------------------------------------------------------------------ */
 
 interface MoodPanelProps {
+  languageCode: string;
+  onLanguage: (code: string) => void;
   selectedLine: Line | null;
   selectedIndex: number;
   selectedActorName: string | null;
@@ -1473,6 +1520,8 @@ interface MoodPanelProps {
 }
 
 function MoodPanel({
+  languageCode,
+  onLanguage,
   selectedLine,
   selectedIndex,
   selectedActorName,
@@ -1486,7 +1535,7 @@ function MoodPanel({
   onResetDials,
 }: MoodPanelProps) {
 
-  const soundsUsed = selectedLine?.sounds.length ?? 0;
+  const soundsUsed = selectedLine ? selectedLine.sounds.length + soundCount(selectedLine.text) : 0;
   const soundLimitReached = soundsUsed >= MAX_SOUNDS_PER_LINE;
   const noLine = !selectedLine;
 
@@ -1523,9 +1572,7 @@ function MoodPanel({
             );
           })}
         </div>
-
       </div>
-
 
       <div className="sounds-block">
         <div className="mini-head">
@@ -1571,6 +1618,12 @@ function MoodPanel({
             <RotateCcw />
           </button>
         </header>
+        <label className="scene-language">Language
+          <select value={languageCode} disabled={disabled} onChange={event => onLanguage(event.target.value)}>
+            {!Object.hasOwn(languages, languageCode) && <option value={languageCode}>Choose language</option>}
+            {Object.entries(languages).map(([code, name]) => <option key={code} value={code}>{name}</option>)}
+          </select>
+        </label>
         <label className="dial">
           <span className="dial-head">
             <span>Pace</span>
@@ -1578,12 +1631,11 @@ function MoodPanel({
           </span>
           <input
             type="range"
-            min={0.7}
-            max={1.3}
+            {...paceRange}
             step={0.05}
             value={pace}
             disabled={disabled}
-            style={vars({ "--fill": `${Math.round(((pace - 0.7) / 0.6) * 100)}%` })}
+            style={vars({ "--fill": `${Math.round(((pace - paceRange.min) / (paceRange.max - paceRange.min)) * 100)}%` })}
             onChange={(event) => onPace(Number(event.target.value))}
           />
           <span className="dial-ends">
@@ -1598,12 +1650,11 @@ function MoodPanel({
           </span>
           <input
             type="range"
-            min={-0.3}
-            max={0.3}
+            {...pitchRange}
             step={0.05}
             value={pitch}
             disabled={disabled}
-            style={vars({ "--fill": `${Math.round(((pitch + 0.3) / 0.6) * 100)}%` })}
+            style={vars({ "--fill": `${Math.round(((pitch - pitchRange.min) / (pitchRange.max - pitchRange.min)) * 100)}%` })}
             onChange={(event) => onPitch(Number(event.target.value))}
           />
           <span className="dial-ends">

@@ -5,28 +5,16 @@ import { readFile, writeFile, rename, mkdir } from "node:fs/promises";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { SarvamAIClient } from "sarvamai";
+import { proVoices } from "../src/data/voices.js";
+import { languages, payloadProblem, paceRange, pitchRange } from "../src/lib/pro.js";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const rootDir = path.resolve(__dirname, "..");
 const distDir = path.join(rootDir, "dist");
 const PORT = Number(process.env.PORT) || 8787;
 const MODEL = "bulbul:v4-pro";
-const MAX_TEXT_LENGTH = 500;
-const LANGUAGES = new Set([
-  "hi-IN",
-  "en-IN",
-  "bn-IN",
-  "ta-IN",
-  "te-IN",
-  "gu-IN",
-  "kn-IN",
-  "ml-IN",
-  "mr-IN",
-  "pa-IN",
-  "od-IN",
-]);
 
-const app = express();
+export const app = express();
 app.disable("x-powered-by");
 app.use(express.json({ limit: "5mb" }));
 
@@ -75,34 +63,28 @@ app.post("/api/perform", async (req, res) => {
   const body = req.body ?? {};
   const text = typeof body.text === "string" ? body.text.trim() : "";
   const speaker = typeof body.speaker === "string" ? body.speaker.trim() : "";
-  const languageCode =
-    typeof body.language_code === "string" ? body.language_code : "en-IN";
-  const pace = clampNumber(Number(body.pace), 0.5, 2, 1);
-  const pitch = clampNumber(Number(body.pitch), -0.5, 0.5, 0);
-
-  if (!text) {
-    return res.status(400).json({
-      error: "invalid_text",
-      message: "A line needs some words before it can be performed.",
-    });
-  }
-  if (text.length > MAX_TEXT_LENGTH) {
-    return res.status(400).json({
-      error: "text_too_long",
-      message: `That line is ${text.length} characters. Bulbul v4 Pro takes up to ${MAX_TEXT_LENGTH}, tags included.`,
-    });
-  }
-  if (!speaker) {
+  const { language_code: languageCode = "en-IN", pace = 1, pitch = 0 } = body;
+  const problem = payloadProblem(text);
+  if (problem) return res.status(400).json({ error: "invalid_text", message: problem });
+  if (!proVoices.has(speaker)) {
     return res.status(400).json({
       error: "invalid_speaker",
-      message: "Pick a voice for this line.",
+      message: "Choose a Bulbul v4 Pro voice in Cast. Flash-only voices cannot record this scene.",
     });
   }
-  if (!LANGUAGES.has(languageCode)) {
+  if (typeof languageCode !== "string" || !Object.hasOwn(languages, languageCode)) {
     return res.status(400).json({
       error: "invalid_language",
-      message: "That language is not supported by Bulbul v4 Pro.",
+      message: "Choose a supported language in Scene settings.",
     });
+  }
+  for (const [label, value, range] of [["Pace", pace, paceRange], ["Pitch", pitch, pitchRange]]) {
+    if (!Number.isFinite(value) || value < range.min || value > range.max) {
+      return res.status(400).json({
+        error: "invalid_setting",
+        message: `${label} must be a number from ${range.min} to ${range.max}.`,
+      });
+    }
   }
 
   const client = new SarvamAIClient({
@@ -123,6 +105,9 @@ app.post("/api/perform", async (req, res) => {
       output_audio_codec: "wav",
     });
 
+    if (response.warnings?.length) {
+      console.warn("[perform]", { requestId: response.request_id, warnings: response.warnings });
+    }
     const audio = response.audios?.[0];
     if (!audio) {
       return res.status(502).json({
@@ -144,7 +129,7 @@ app.post("/api/perform", async (req, res) => {
 });
 
 function handleSarvamError(err, res) {
-  const status = Number(err?.statusCode) || 502;
+  const status = err?.name === "SarvamAITimeoutError" ? 504 : Number(err?.statusCode) || 502;
   const requestId = err?.requestId ?? parseRequestId(err?.body) ?? null;
   const upstream = upstreamMessage(err);
 
@@ -172,6 +157,10 @@ function handleSarvamError(err, res) {
     console.error(`[perform] request ${requestId ?? "unknown"} failed with ${status}`);
   }
 
+  const retryAfter = err?.rawResponse?.headers?.get("Retry-After");
+  if (retryAfter && [429, 503, 504].includes(status)) {
+    res.set("Retry-After", retryAfter);
+  }
   return res.status(status).json({ ...note, requestId });
 }
 
@@ -202,11 +191,6 @@ function parseRequestId(body) {
   return null;
 }
 
-function clampNumber(value, min, max, fallback) {
-  if (!Number.isFinite(value)) return fallback;
-  return Math.min(max, Math.max(min, value));
-}
-
 if (existsSync(path.join(distDir, "index.html"))) {
   app.use(express.static(distDir));
   app.use((req, res, next) => {
@@ -221,6 +205,8 @@ app.use("/api", (_req, res) => {
   res.status(404).json({ error: "not_found", message: "Unknown API route." });
 });
 
-app.listen(PORT, "127.0.0.1", () => {
-  console.log(`Bulbul Backstage API listening on http://127.0.0.1:${PORT}`);
-});
+if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
+  app.listen(PORT, "127.0.0.1", () => {
+    console.log(`Bulbul Backstage API listening on http://127.0.0.1:${PORT}`);
+  });
+}

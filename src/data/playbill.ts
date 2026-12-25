@@ -218,7 +218,7 @@ export const SCENES: Scene[] = [
         id: "chai-6",
         actorId: "meera",
         emotion: "happy",
-        text: "That's Inspector Bhosle. He takes bribes in biscuits.",
+        text: "That's Inspector भोसले. He takes bribes in biscuits.",
         sounds: [],
       },
       {
@@ -321,7 +321,7 @@ export const SCENES: Scene[] = [
         id: "vara-3",
         actorId: "anaya",
         emotion: "happy",
-        text: "Then you're stuck with me. I'm Anaya. I'm going to वाराणसी to stop a wedding.",
+        text: "Then you're stuck with me. I'm अनाया. I'm going to वाराणसी to stop a wedding.",
         sounds: [],
       },
       {
@@ -370,7 +370,7 @@ export const SCENES: Scene[] = [
         id: "vara-10",
         actorId: "dev",
         emotion: "happy",
-        text: "They were beige, Anaya. Beige!",
+        text: "They were beige, अनाया. Beige!",
         sounds: ["LAUGH"],
       },
       {
@@ -459,14 +459,14 @@ export const SCENES: Scene[] = [
         id: "mon-5",
         actorId: "kabir",
         emotion: "happy",
-        text: "I told myself it was for safety. I'm Kabir. Fourth floor. The one who keeps pressing the lift button and never says hello.",
+        text: "I told myself it was for safety. I'm कबीर. Fourth floor. The one who keeps pressing the lift button and never says hello.",
         sounds: ["LAUGH"],
       },
       {
         id: "mon-6",
         actorId: "ira",
         emotion: "whisper",
-        text: "I'm Ira. Fifth floor. I thought you were rude.",
+        text: "I'm इरा. Fifth floor. I thought you were rude.",
         sounds: [],
       },
       {
@@ -480,7 +480,7 @@ export const SCENES: Scene[] = [
         id: "mon-8",
         actorId: "ira",
         emotion: "happy",
-        text: "Absolutely not. You can't cook Maggi alone in the dark, Kabir. That's how ghosts are made.",
+        text: "Absolutely not. You can't cook Maggi alone in the dark, कबीर. That's how ghosts are made.",
         sounds: [],
       },
       {

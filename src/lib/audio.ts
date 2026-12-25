@@ -1,5 +1,6 @@
-export const MAX_LINE_CHARS = 500;
-export const MAX_SOUNDS_PER_LINE = 2;
+import { soundCount } from "./pro.js";
+export { buildPayload, MAX_LINE_CHARS, MAX_SOUNDS_PER_LINE } from "./pro.js";
+
 export const SILENCE_BETWEEN_LINES = 0.2;
 
 export interface Segment {
@@ -16,20 +17,13 @@ export interface Mix {
   peaks: number[];
 }
 
-/** Build the exact string sent to Bulbul v4 Pro: one emotion, words, then sound cues. */
-export function buildPayload(emotion: string, text: string, sounds: string[]): string {
-  const body = text.trim();
-  const cues = sounds.map((sound) => `[${sound}]`).join(" ");
-  return `<${emotion}>${body}${cues ? ` ${cues}` : ""}</${emotion}>`;
-}
-
 export function estimateRuntime(
   lines: { text: string; sounds: string[] }[],
   pace: number,
 ): number {
   const total = lines.reduce((seconds, line) => {
-    const words = line.text.trim().split(/\s+/).filter(Boolean).length;
-    return seconds + Math.max(1.5, words / 2.45) + line.sounds.length * 0.55 + 0.9;
+    const words = line.text.replace(/\[[A-Z]+\]/g, " ").trim().split(/\s+/).filter(Boolean).length;
+    return seconds + Math.max(1.5, words / 2.45) + (line.sounds.length + soundCount(line.text)) * 0.55 + 0.9;
   }, 0);
   return Math.max(1, Math.round(total / Math.max(0.5, pace)));
 }
