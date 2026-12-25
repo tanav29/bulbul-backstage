@@ -9,7 +9,7 @@ interface SidePanelProps {
 }
 
 export function SidePanel({ side, open, onClose, children }: SidePanelProps) {
-  const [query] = useState(() => window.matchMedia(side === "left" ? "(max-width: 1050px)" : "(max-width: 760px)"));
+  const [query] = useState(() => window.matchMedia(side === "left" ? "(max-width: 1050px)" : "(max-width: 880px)"));
   const [compact, setCompact] = useState(query.matches);
 
   useEffect(() => {

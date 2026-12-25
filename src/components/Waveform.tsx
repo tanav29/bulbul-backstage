@@ -23,8 +23,8 @@ function clamp01(value: number): number {
 }
 
 function healthBarColor(index: number, count: number, progress: number, active: boolean): string {
-  if (active) return "#FF625E";
-  return index / count < progress ? "#6946EA" : "rgba(105,70,234,0.30)";
+  if (active) return "#FF5A4F";
+  return index / count < progress ? "#FFD23F" : "rgba(255,246,216,0.24)";
 }
 
 export function Waveform({ peaks, progress, state, recordRatio = 0, onSeek }: WaveformProps) {
@@ -93,20 +93,22 @@ export function Waveform({ peaks, progress, state, recordRatio = 0, onSeek }: Wa
         const leading = done && position > record - 0.075;
         heightRatio = value * (done ? 0.9 : 0.58);
         if (leading) heightRatio = Math.min(1, heightRatio + 0.18 * Math.abs(Math.sin(phase * 2.3)) + 0.08);
-        color = leading ? "#FF625E" : done ? "#6946EA" : "rgba(105,70,234,0.22)";
+        color = leading ? "#FF5A4F" : done ? "#FFD23F" : "rgba(255,246,216,0.18)";
       } else if (currentState === "idle") {
         heightRatio = value * 0.92;
-        color = "#CECBDC";
+        color = "rgba(255,246,216,0.28)";
+      } else if (currentState === "ready") {
+        heightRatio = value * 0.88;
+        color = "rgba(255,210,63,0.66)";
       } else {
-        heightRatio = value * (currentState === "ready" ? 0.88 : 0.96);
+        heightRatio = value * 0.96;
         const isPlayed = position <= progress;
         const isHead =
           progress > 0 &&
           progress < 1 &&
-          Math.abs(position - progress) < 1 / count &&
-          currentState !== "ready";
+          Math.abs(position - progress) < 1 / count;
         color = healthBarColor(i, count, progress, isHead);
-        if (!isPlayed && currentState !== "ready") color = "rgba(105,70,234,0.30)";
+        if (!isPlayed && !isHead) color = "rgba(255,246,216,0.24)";
       }
 
       const barHeight = Math.max(3, Math.round(maxBar * heightRatio));

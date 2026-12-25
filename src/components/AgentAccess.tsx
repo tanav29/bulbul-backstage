@@ -52,7 +52,7 @@ export function AgentAccess({ open, onClose }: { open: boolean; onClose: () => v
   }
 
   return (
-    <Modal open={open} onClose={onClose} title="Agent access">
+    <Modal open={open} onClose={onClose} kicker="Open studio" title="Agent access">
       <p className="modal-lede">While access is on, local MCP clients such as Codex and Claude Code can read, create, and edit scripts in your library.</p>
       {access?.enabled && (
         <>

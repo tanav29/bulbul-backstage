@@ -71,6 +71,20 @@ const EMOTION_BY_ID = Object.fromEntries(EMOTIONS.map((emotion) => [emotion.id, 
   Emotion
 >;
 
+const CONFETTI_COLORS = ["#FFD23F", "#FF5A4F", "#2DD4BF", "#9B7BFF", "#FF6FAE", "#5B9BFF"];
+const CONFETTI = Array.from({ length: 36 }, (_, index) => {
+  const angle = (index / 36) * Math.PI * 2 + 0.15;
+  const distance = 170 + ((index * 61) % 210);
+  return {
+    dx: Math.round(Math.cos(angle) * distance),
+    dy: Math.round(Math.sin(angle) * distance * 0.82) - 70,
+    rot: ((index * 137) % 720) - 360,
+    color: CONFETTI_COLORS[index % CONFETTI_COLORS.length],
+    delay: (index % 6) * 0.025,
+    round: index % 3 === 0,
+  };
+});
+
 type ClipStatus = "queued" | "recording" | "done" | "error";
 
 interface Clip {
@@ -225,6 +239,7 @@ export default function App({ scene, onUpdate, library, status }: StudioProps) {
   const [agentAccessOpen, setAgentAccessOpen] = useState(false);
   const [pendingPerform, setPendingPerform] = useState(false);
   const [toasts, setToasts] = useState<ToastMessage[]>([]);
+  const [party, setParty] = useState(0);
 
   const audioRef = useRef<HTMLAudioElement>(null);
   const mixRef = useRef<Mix | null>(null);
@@ -286,6 +301,12 @@ export default function App({ scene, onUpdate, library, status }: StudioProps) {
   useEffect(() => {
     document.title = `Bulbul Backstage · ${scene.title}`;
   }, [scene.title]);
+
+  useEffect(() => {
+    if (!party) return;
+    const timer = window.setTimeout(() => setParty(0), 1800);
+    return () => window.clearTimeout(timer);
+  }, [party]);
 
   useEffect(() => {
     mixRef.current = mix;
@@ -719,6 +740,9 @@ export default function App({ scene, onUpdate, library, status }: StudioProps) {
       setIsPlaying(false);
       setStitching(false);
       pushToast("success", "Scene ready to play.");
+      if (!window.matchMedia?.("(prefers-reduced-motion: reduce)").matches) {
+        setParty((count) => count + 1);
+      }
 
       const flagged = workingLines
         .map((line, index) => ({ index: index + 1, warnings: results[line.id].warnings ?? [] }))
@@ -895,7 +919,10 @@ export default function App({ scene, onUpdate, library, status }: StudioProps) {
     : "Add a Sarvam API key to start performing.";
 
   return (
-    <div className="app" onKeyDown={handleShortcut}>
+    <div
+      className={`app${busy || isPlaying ? " is-live" : ""}${busy ? " is-recording" : ""}`}
+      onKeyDown={handleShortcut}
+    >
       <audio
         ref={audioRef}
         src={mix?.url}
@@ -913,8 +940,9 @@ export default function App({ scene, onUpdate, library, status }: StudioProps) {
       <header className="topbar">
         <button className="icon-btn library-toggle" aria-label="Scripts and cast" onClick={() => setPanel("left")}><Menu /></button>
         <div className="brand">
-          <img src="/favicon.svg" alt="" width="34" height="34" />
-          Bulbul Backstage
+          <img className="brand-mark" src="/favicon.svg" alt="" width="38" height="38" />
+          <span className="brand-name">Bulbul <em>Backstage</em></span>
+          <span className="brand-tag">Radio theatre</span>
         </div>
         <div className={`save-status ${SaveIcon === CloudOff ? "is-error" : ""}`} role="status" title={status}>
           <SaveIcon /><span>{status}</span>
@@ -945,6 +973,7 @@ export default function App({ scene, onUpdate, library, status }: StudioProps) {
             <span className="key-label">{hasKey ? "Key ready" : "Add API key"}</span>
           </button>
         </div>
+        <span className="marquee-lights" aria-hidden="true" />
       </header>
 
       <main className="workspace">
@@ -981,6 +1010,7 @@ export default function App({ scene, onUpdate, library, status }: StudioProps) {
                   />
                   <Pencil />
                 </label>
+                {scene.subtitle ? <p className="scene-blurb">{scene.subtitle}</p> : null}
                 <div className="meta-facts">
                   <span><List />{total} {total === 1 ? "line" : "lines"}</span>
                   <span><Users />{cast.length} {cast.length === 1 ? "voice" : "voices"}</span>
@@ -1064,7 +1094,7 @@ export default function App({ scene, onUpdate, library, status }: StudioProps) {
         </SidePanel>
       </main>
 
-      <Modal open={confirmReset} onClose={() => setConfirmReset(false)} title="Reset scene?">
+      <Modal open={confirmReset} onClose={() => setConfirmReset(false)} kicker="Scene change" title="Reset scene?">
         <p className="modal-lede">This replaces your dialogue with the original script and resets pace and pitch. Character edits will stay.</p>
         <div className="modal-actions">
           <button className="secondary-btn" onClick={() => setConfirmReset(false)}>Cancel</button>
@@ -1172,6 +1202,24 @@ export default function App({ scene, onUpdate, library, status }: StudioProps) {
         </section>
       </div>
 
+      {party > 0 && !busy ? (
+        <div className="confetti" key={party} aria-hidden="true">
+          {CONFETTI.map((piece, index) => (
+            <i
+              key={index}
+              className={piece.round ? "is-round" : ""}
+              style={vars({
+                "--dx": `${piece.dx}px`,
+                "--dy": `${piece.dy}px`,
+                "--rot": `${piece.rot}deg`,
+                "--c": piece.color,
+                "--delay": `${piece.delay}s`,
+              })}
+            />
+          ))}
+        </div>
+      ) : null}
+
       <div className="toast-stack" aria-live="polite" aria-atomic="false">
         {toasts.map((toast) => (
           <div key={toast.id} className={`toast toast-${toast.kind}`}>
@@ -1186,6 +1234,7 @@ export default function App({ scene, onUpdate, library, status }: StudioProps) {
       <Modal
         open={keyModalOpen}
         onClose={closeKeyModal}
+        kicker="Backstage pass"
         title="Sarvam API key"
       >
         <KeyForm
@@ -1200,6 +1249,7 @@ export default function App({ scene, onUpdate, library, status }: StudioProps) {
       <Modal
         open={methodModalOpen}
         onClose={() => setMethodModalOpen(false)}
+        kicker="The playbook"
         title="How it works"
       >
         <div className="method-body">
@@ -1336,6 +1386,7 @@ function CueRow({
     <div
       id={`cue-${line.id}`}
       className={classes}
+      style={vars({ "--actor": actor.color || "#FFD23F" })}
       onFocus={() => onSelect(line.id)}
       onClick={() => onSelect(line.id)}
       aria-current={speaking ? "true" : undefined}
