@@ -551,23 +551,32 @@ h3 { font-family: var(--display); font-size: 14.5px; font-weight: 750; letter-sp
 .cue-remove:hover:enabled { background: #ffdcd9; color: var(--error); }
 .cue-remove svg { width: 16px; height: 16px; }
 .direction-toggle { display: none; }
+.cue-editor { position: relative; width: calc(100% - 40px); margin: 11px 0 0 40px; border-radius: 8px; }
 .cue-text {
   display: block;
-  width: calc(100% - 40px);
-  margin: 11px 0 0 40px;
+  width: 100%;
+  margin: 0;
   overflow: hidden;
   border-radius: 8px;
-  color: #2a2040;
+  color: transparent;
+  caret-color: #2a2040;
   font-size: 16.5px;
   font-weight: 480;
   line-height: 1.58;
   letter-spacing: -.005em;
   resize: none;
-  transition: background-color .15s ease;
+  position: relative;
+  white-space: pre-wrap;
+  overflow-wrap: break-word;
 }
+.cue-highlight { position: absolute; inset: 0; height: 100%; color: #2a2040; pointer-events: none; }
+.inline-sound-badge { color: #5b368f; background: #eee5ff; border-radius: 5px; box-shadow: 0 0 0 2px #eee5ff; }
+.inline-cue-list { display: flex; flex-wrap: wrap; gap: 6px; margin: 8px 0 0 40px; }
 .cue-text::placeholder { color: #9a8eae; }
+.inline-sounds { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin: 8px 0 0 40px; color: var(--muted); font-size: 12px; }
+@media (max-width: 600px) { .inline-sounds { margin-left: 0; } }
 .cue-text:focus-visible { outline: none; }
-.cue:has(.cue-text:focus-visible) .cue-text { background: rgba(255, 210, 63, .12); }
+.cue-editor:has(textarea:focus-visible) { background: rgba(255, 210, 63, .12); }
 .cue-message {
   display: flex;
   align-items: flex-start;
@@ -1156,7 +1165,7 @@ h3 { font-family: var(--display); font-size: 14.5px; font-weight: 750; letter-sp
   .sidebar { padding-inline: 18px; }
   .mood-btn, .sound-btn { gap: 6px; padding-inline: 8px; font-size: 13px; }
   .cue { padding-inline: 17px; }
-  .cue-text { width: calc(100% - 40px); margin-left: 40px; }
+  .cue-editor { width: calc(100% - 40px); margin-left: 40px; }
   .cue-message { margin-left: 40px; }
 }
 @media (max-width: 1050px) {
@@ -1197,7 +1206,9 @@ h3 { font-family: var(--display); font-size: 14.5px; font-weight: 750; letter-sp
   .scene-info { flex: 1; min-width: 230px; }
   .sheet-actions { gap: 8px; }
   .cue { padding: 15px 15px 17px; }
-  .cue-text { width: 100%; margin-left: 0; font-size: 16px; }
+  .cue-editor { width: 100%; margin-left: 0; }
+  .cue-text { font-size: 16px; }
+  .inline-sounds, .inline-cue-list { margin-left: 0; }
   .cue-message { margin-left: 0; }
   .cue-number { width: 28px; }
   .cue-head { gap: 6px; }

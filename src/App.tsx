@@ -1488,6 +1488,13 @@ function CueRow({
         </button>
       </div>
 
+      <div className="cue-editor">
+      <div className="cue-text cue-highlight" aria-hidden="true">
+        {line.text.split(/(\[(?:LAUGH|CRY|SIGH|COUGH)\])/g).map((part, i) =>
+          /^\[(?:LAUGH|CRY|SIGH|COUGH)\]$/.test(part)
+            ? <span className="inline-sound-badge" key={i}>{part}</span>
+            : part)}{line.text.endsWith("\n") ? "\u200b" : ""}
+      </div>
       <textarea
         ref={textareaRef}
         id={`cue-text-${line.id}`}
@@ -1502,6 +1509,48 @@ function CueRow({
         autoCapitalize="sentences"
         aria-label={`Line ${index + 1}, spoken by ${actor.name}`}
       />
+      </div>
+
+      {Array.from(line.text.matchAll(/\[(LAUGH|CRY|SIGH|COUGH)\]/g)).length > 0 && (
+        <div className="inline-cue-list" aria-label={`Remove sound cues from line ${index + 1}`}>
+          {Array.from(line.text.matchAll(/\[(LAUGH|CRY|SIGH|COUGH)\]/g)).map((match) => (
+            <button key={match.index} type="button" className="cue-sound-pill" disabled={disabled}
+              aria-label={`Remove ${soundLabel(match[1] as SoundId)} sound cue at character ${(match.index ?? 0) + 1} from line ${index + 1}`}
+              onClick={() => {
+                const start = match.index ?? 0;
+                onChangeText(line.id, line.text.slice(0, start) + line.text.slice(start + match[0].length));
+              }}>
+              <AudioLines />{soundLabel(match[1] as SoundId)}<X />
+            </button>
+          ))}
+        </div>
+      )}
+
+      <div className="inline-sounds" aria-label={`Insert sound cue in line ${index + 1}`}>
+        <span>Insert at cursor:</span>
+        {SOUNDS.map(sound => (
+          <button key={sound.id} type="button" className="split-btn"
+            disabled={disabled || line.sounds.length + soundCount(line.text) >= MAX_SOUNDS_PER_LINE}
+            onClick={() => {
+              const element = textareaRef.current;
+              if (!element) return;
+              const position = element.selectionStart;
+              const before = line.text.slice(0, position);
+              const after = line.text.slice(position);
+              // Do not insert inside an existing cue.
+              if (before.lastIndexOf("[") > before.lastIndexOf("]")) return;
+              const insertion = `${before && !/\s$/.test(before) ? " " : ""}[${sound.id}]${after && !/^\s/.test(after) ? " " : ""}`;
+              onChangeText(line.id, before + insertion + after);
+              requestAnimationFrame(() => {
+                element.focus();
+                element.setSelectionRange(position + insertion.length, position + insertion.length);
+              });
+            }}
+            title={`Insert [${sound.id}] at the cursor`}>
+            {soundLabel(sound.id)}
+          </button>
+        ))}
+      </div>
 
       {problem && (
         <div className="cue-message is-error">
