@@ -4,6 +4,7 @@ import { Modal } from "./Modal";
 interface Access {
   enabled: boolean;
   url: string;
+  available?: boolean;
 }
 
 export function AgentAccess({ open, onClose }: { open: boolean; onClose: () => void }) {
@@ -53,7 +54,7 @@ export function AgentAccess({ open, onClose }: { open: boolean; onClose: () => v
 
   return (
     <Modal open={open} onClose={onClose} kicker="Open studio" title="Agent access">
-      <p className="modal-lede">While access is on, local MCP clients such as Codex and Claude Code can read, create, and edit scripts in your library.</p>
+      <p className="modal-lede">{access?.available === false ? "Agent access is available when running Backstage locally." : "While access is on, local MCP clients such as Codex and Claude Code can read, create, and edit scripts in your library."}</p>
       {access?.enabled && (
         <>
           <p className="modal-small">Run the command for your agent, then start a new agent session. Access is on until you disable it or restart Backstage.</p>
@@ -73,7 +74,7 @@ export function AgentAccess({ open, onClose }: { open: boolean; onClose: () => v
       )}
       {notice && <p className="modal-small" role="status">{notice}</p>}
       <div className="modal-actions">
-        {access && (
+        {access && access.available !== false && (
           <button type="button" className={access.enabled ? "secondary-btn" : "primary-btn"} disabled={pending}
             onClick={() => void toggleAccess(!access.enabled)}>
             {access.enabled ? "Disable access" : "Enable access"}

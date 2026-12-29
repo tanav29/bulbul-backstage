@@ -7,11 +7,19 @@ import { createScriptStore, ScriptError } from "./script-store.mjs";
 
 export function createScriptRouter(file) {
   const router = Router();
+  const hosted = Boolean(process.env.VERCEL);
   const store = createScriptStore(file);
   const handleMcp = toNodeHandler(createScriptMcp(store));
   let enabled = false;
 
-  router.use(["/api/scripts", "/api/agent-access", "/mcp"], localhostHostValidation(), localhostOriginValidation());
+  if (!hosted) router.use(["/api/scripts", "/api/agent-access", "/mcp"], localhostHostValidation(), localhostOriginValidation());
+  if (hosted) {
+    router.get("/api/scripts", (_req, res) => res.json({ storage: "browser" }));
+    router.all(["/api/scripts", "/api/scripts/:id"], (_req, res) => res.status(404).json({ message: "Scripts are stored in your browser." }));
+    router.all("/mcp", (_req, res) => res.status(404).json({ message: "Agent access is available locally only." }));
+    router.get("/api/agent-access", (_req, res) => res.json({ enabled: false, available: false }));
+    router.put("/api/agent-access", (_req, res) => res.status(403).json({ message: "Agent access is available locally only." }));
+  }
 
   router.all("/mcp", (req, res) => {
     if (!enabled) {

@@ -66,6 +66,14 @@ npm run build   # type-check + production build into dist/
 npm start       # serve API + the built app on http://127.0.0.1:8787
 ```
 
+## Deploy to Vercel
+
+Import this repository into Vercel using the Vite preset. No external storage setup is needed. Scripts on the deployed site are saved in each visitor's browser, separate from the local `data/scripts.json`. They remain on that browser and site address, and are lost if its site data is cleared; they do not sync across devices or browsers.
+
+Visitors can enter their own Sarvam API key in the app; there is no need to set `SARVAM_API_KEY` in Vercel. The key stays in the browser tab's session storage and is sent to the server for performances. Bulbul v4 Pro must be enabled for each visitor's key. The function is configured for up to 300 seconds; check that your Vercel plan supports this duration.
+
+Agent access via MCP remains available only when running locally; the serverless deployment does not expose an MCP endpoint.
+
 ## Manage scripts from Codex or Claude Code
 
 Start Backstage and open **Agent access** in the toolbar. Choose **Enable access**, then run the command for your agent in a terminal on the same computer. The dialog shows the actual URL if you use a custom port.

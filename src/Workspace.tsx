@@ -6,6 +6,14 @@ import { Plus } from "lucide-react";
 import { Cover } from "./components/Cover";
 
 const newScript = (): Scene => ({ id: crypto.randomUUID(), title: "Untitled script", tabTitle: "Untitled script", blurb: "", subtitle: "Write your next scene.", languageCode: "en-IN", cast: [{ id: crypto.randomUUID(), name: "Narrator", role: "", voice: "aparna_en_companion", color: "#b3a1ff", avatar: 0 }], lines: [] });
+const browserStorageKey = "bulbul-backstage-scripts-v1";
+
+function readBrowserScripts(): Scene[] {
+  const raw = localStorage.getItem(browserStorageKey);
+  const data = raw === null ? SCENES : JSON.parse(raw);
+  if (!Array.isArray(data)) throw new Error("Invalid script library");
+  return data;
+}
 
 function putScene(scripts: Scene[], scene: Scene) {
   return scripts.some(item => item.id === scene.id)
@@ -27,6 +35,7 @@ export default function Workspace() {
   const queue = useRef(Promise.resolve());
   const revision = useRef(0);
   const saved = useRef<Scene[] | null>(null);
+  const browserStorage = useRef(false);
   const pending = useRef(new Map<string, Scene>());
   const [externalVersions, setExternalVersions] = useState<Record<string, number>>({});
 
@@ -39,9 +48,17 @@ export default function Workspace() {
       fetching = true;
       const current = revision.current;
       try {
-        const response = await fetch("/api/scripts", { signal: controller.signal, cache: "no-store" });
-        if (!response.ok) throw new Error();
-        const data: Scene[] | null = await response.json();
+        let data: Scene[] | null;
+        if (browserStorage.current) data = readBrowserScripts();
+        else {
+          const response = await fetch("/api/scripts", { signal: controller.signal, cache: "no-store" });
+          if (!response.ok) throw new Error();
+          const result = await response.json();
+          if (result?.storage === "browser") {
+            browserStorage.current = true;
+            data = readBrowserScripts();
+          } else data = result;
+        }
         const next = data ?? SCENES;
         if (!Array.isArray(next)) throw new Error();
         if (controller.signal.aborted || revision.current !== current) return;
@@ -79,6 +96,24 @@ export default function Workspace() {
 
   function change(next: Scene) {
     setScripts(previous => putScene(previous, next));
+    if (browserStorage.current) {
+      try {
+        const scripts = readBrowserScripts();
+        const before = saved.current?.find(item => item.id === next.id) ?? null;
+        const current = scripts.find(item => item.id === next.id) ?? null;
+        if (JSON.stringify(before) !== JSON.stringify(current) && JSON.stringify(next) !== JSON.stringify(current)) {
+          setStatus("Script changed elsewhere. Reload to see the saved version.");
+          return;
+        }
+        const updated = putScene(scripts, next);
+        localStorage.setItem(browserStorageKey, JSON.stringify(updated));
+        saved.current = updated;
+        setStatus("Saved");
+      } catch {
+        setStatus("Could not save in this browser. Make another edit to retry.");
+      }
+      return;
+    }
     setStatus("Saving…");
     pending.current.set(next.id, next);
     const current = ++revision.current;
